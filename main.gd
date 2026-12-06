@@ -9,6 +9,8 @@ var mother: Node3D
 var father: Node3D
 var status: Label
 var stars := 0
+var walk_time := 0.0
+var limbs: Array[Node3D] = []
 var learned := false
 var lesson_index := 0
 var lessons := [
@@ -103,6 +105,7 @@ func _ready():
 	hud.add_child(pet)
 	pet.pressed.connect(func(): status.text = "Bıdık: Miyav! Alphan ile keşfe hazır.")
 	_build_home()
+	_build_park()
 	_load_progress()
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
@@ -114,6 +117,8 @@ func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	m.material_override = mat
 	parent.add_child(m)
 	m.position = at
+	if parent == hero and at.y < -0.4:
+		limbs.append(m)
 func _person(parent: Node3D, tint: Color):
 	_part(parent, Vector3(0,0.1,0), Vector3(0.65,0.75,0.38), tint)
 	_part(parent, Vector3(0,0.72,0), Vector3(0.48,0.48,0.45), Color.PEACH_PUFF)
@@ -185,6 +190,19 @@ func _build_home():
 	add_child(sign)
 	sign.position = Vector3(0,3.5,-7)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+func _build_park():
+	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
+	_box(Vector3(12,0.1,9),Vector3(6,0.15,6),Color.SANDY_BROWN)
+	for i in range(3):
+		_box(Vector3(10+i*2,0.65,9),Vector3(1.4,1.3,1.4),Color.CORNFLOWER_BLUE)
+	for i in range(2):
+		_box(Vector3(8+i*8,0.6,12),Vector3(2,0.2,0.7),Color.SADDLE_BROWN)
+		_box(Vector3(8+i*8,0.3,12),Vector3(0.3,0.6,0.5),Color.DIM_GRAY)
+	var sign = Label3D.new()
+	sign.text = "Keşif Parkı"
+	add_child(sign)
+	sign.position = Vector3(12,2.5,6)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 func _build_landmarks():
 	_box(Vector3(0,0.05,0), Vector3(3,0.1,45), Color.SANDY_BROWN)
 	for i in range(6):
@@ -234,10 +252,19 @@ func _physics_process(delta):
 		return
 	hero.velocity.y -= 15*delta
 	hero.move_and_slide()
+	if movement.length() > 0.1:
+		hero.rotation.y = lerp_angle(hero.rotation.y,atan2(-movement.x,-movement.y),minf(delta*10,1))
+		walk_time += delta*12
+	else:
+		walk_time = 0
+	for i in range(limbs.size()):
+		limbs[i].rotation.x = sin(walk_time + i*PI)*0.45 if movement.length()>0.1 else 0.0
 	hero.position.x = clampf(hero.position.x,-27,27)
 	hero.position.z = clampf(hero.position.z,-27,27)
 	if cat != null:
 		var target = Vector3(hero.position.x,0,hero.position.z)+Vector3(1,0,1)
+		if cat.position.distance_to(target)>1.1:
+			cat.rotation.y = lerp_angle(cat.rotation.y,atan2(cat.position.x-target.x,cat.position.z-target.z),minf(delta*8,1))
 		if cat.position.distance_to(target)>1:
 			cat.position = cat.position.move_toward(target,delta*3)
 	for coin in coins.duplicate():
