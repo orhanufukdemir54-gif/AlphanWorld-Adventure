@@ -880,9 +880,11 @@ func _travel_world(index: int):
 	shape.shape = BoxShape3D.new()
 	shape.shape.size = Vector3(56,1,56)
 	ground.add_child(shape)
+	_decorate_world(index,tint)
 	for i in range(18):
 		var at = Vector3(sin(i*2.4)*18,1,cos(i*2.4)*18)
-		_part(world_zone,at,Vector3(1.4,2,1.4),tint.lightened(0.3))
+		if index >= 4 and index <= 7:
+			_part(world_zone,at,Vector3(1.4,2,1.4),tint.lightened(0.3))
 		if index == 1 or index == 8:
 			_part(world_zone,at,Vector3(0.55,3,0.55),Color.SADDLE_BROWN)
 			_rounded(world_zone,at+Vector3.UP*2.4,Vector3(3.2,3.8,3.2),tint)
@@ -1130,3 +1132,27 @@ func _close_reward():
 	if is_instance_valid(reward_dialog):
 		reward_dialog.queue_free()
 		reward_dialog = null
+
+func _decorate_world(index: int, tint: Color):
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 8000 + index
+	for i in range(38):
+		var angle = rng.randf_range(0,TAU)
+		var radius = rng.randf_range(14,25)
+		var p = Vector3(cos(angle)*radius,0,sin(angle)*radius)
+		if index == 1 or index == 8:
+			var h = rng.randf_range(2.0,4.5)
+			_part(world_zone,p+Vector3.UP*h*0.5,Vector3(0.35,h,0.35),Color(0.32,0.19,0.09))
+			for tier in range(3):
+				_rounded(world_zone,p+Vector3.UP*(h+tier*0.65),Vector3(2.8-tier*0.6,1.8,2.8-tier*0.6),tint.lerp(Color.DARK_GREEN,rng.randf()))
+		elif index == 2:
+			_rounded(world_zone,p,Vector3(5.0,1.6,3.0),Color(0.82,0.55,0.25))
+			if i%4 == 0:
+				_rounded(world_zone,p+Vector3.UP*1.3,Vector3(0.45,2.6,0.45),Color.DARK_OLIVE_GREEN)
+		elif index == 3:
+			_rounded(world_zone,p+Vector3.UP*0.2,Vector3(rng.randf_range(0.8,3.0),0.7,1.8),Color(0.35,0.38,0.44))
+		else:
+			var h = rng.randf_range(1.5,5.0)
+			_part(world_zone,p+Vector3.UP*h*0.5,Vector3(1.8,h,1.8),tint.darkened(0.2))
+			for floor_index in range(int(h)):
+				_part(world_zone,p+Vector3(0,float(floor_index)+0.5,0.92),Vector3(1.1,0.35,0.05),Color.LIGHT_SKY_BLUE)
