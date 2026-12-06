@@ -43,10 +43,43 @@ func _ready():
 	cam.current = true
 	cam.position = Vector3(0,5,8)
 	cam.look_at(hero.position)
+	var hud = CanvasLayer.new()
+	add_child(hud)
 	var label = Label.new()
 	label.text = "ALPHAN WORLD | Adventure 0.1\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
-	add_child(label)
+	label.add_theme_font_size_override("font_size", 28)
+	hud.add_child(label)
+	_build_landmarks()
+func _build_landmarks():
+	_box(Vector3(0,0.05,0), Vector3(3,0.1,45), Color.SANDY_BROWN)
+	for i in range(6):
+		var x = -8.0 if i % 2 == 0 else 8.0
+		var z = -12.0 + i * 4.0
+		_box(Vector3(x,1.5,z), Vector3(4,3,4), Color.BISQUE)
+		_box(Vector3(x,3.2,z), Vector3(4.5,0.5,4.5), Color.FIREBRICK)
+	for i in range(10):
+		var x = -14.0 if i % 2 == 0 else 14.0
+		var z = -18.0 + i * 4.0
+		_box(Vector3(x,1,z), Vector3(0.6,2,0.6), Color.SADDLE_BROWN)
+		var crown = MeshInstance3D.new()
+		crown.mesh = SphereMesh.new()
+		crown.scale = Vector3(2,2.5,2)
+		var material = StandardMaterial3D.new()
+		material.albedo_color = Color.DARK_GREEN
+		crown.material_override = material
+		add_child(crown)
+		crown.position = Vector3(x,3,z)
+func _box(at: Vector3, dimensions: Vector3, tint: Color):
+	var mesh = MeshInstance3D.new()
+	var geometry = BoxMesh.new()
+	geometry.size = dimensions
+	mesh.mesh = geometry
+	var material = StandardMaterial3D.new()
+	material.albedo_color = tint
+	mesh.material_override = material
+	add_child(mesh)
+	mesh.position = at
 func _input(event):
 	if event is InputEventScreenTouch:
 		if event.pressed and finger == -1:
@@ -61,6 +94,8 @@ func _physics_process(delta):
 	var movement = (axis + Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
 	hero.velocity.x = movement.x*5
 	hero.velocity.z = movement.y*5
+	if hero == null or cam == null:
+		return
 	hero.velocity.y -= 15*delta
 	hero.move_and_slide()
 	cam.position = cam.position.lerp(hero.position+Vector3(0,4,8),minf(delta*6,1))
