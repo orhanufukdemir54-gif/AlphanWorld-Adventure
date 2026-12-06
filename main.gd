@@ -122,7 +122,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 29\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 30\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -189,10 +189,11 @@ func _ready():
 	_setup_adventure_hud(hud)
 	_setup_mobile_controls(hud)
 	_setup_progression(hud)
+	_setup_story(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_29 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_30 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -247,7 +248,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 29"
+	version.text = "ANDROID • BUILD 30"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -794,7 +795,9 @@ func _physics_process(delta):
 					world_completed.append(world_index)
 					adventure_xp += 100
 					_save_progress()
-				status.text = "Tebrikler! Dünya keşfi tamamlandı."
+				status.text = "Bir kayıp ışık bulundu! %d/8" % world_completed.size()
+				if world_completed.size() == 8:
+					status.text = "Tebrikler Alphan! Hayal Evreninin bütün ışıklarını buldun!"
 	patrol_time += delta
 	if mother != null and father != null:
 		mother.position = Vector3(-3,1,-3)
@@ -960,3 +963,36 @@ func _show_inventory():
 	dialog.confirmed.connect(func(): dialog.queue_free())
 	dialog.canceled.connect(func(): dialog.queue_free())
 	dialog.popup_centered(Vector2i(480,300))
+
+func _setup_story(hud: CanvasLayer):
+	var journal = Button.new()
+	journal.text = "Görevler"
+	journal.position = Vector2(800,24)
+	journal.size = Vector2(150,60)
+	hud.add_child(journal)
+	journal.pressed.connect(_open_story)
+func _open_story():
+	if is_instance_valid(world_dialog):
+		return
+	axis = Vector2.ZERO
+	finger = -1
+	world_dialog = AcceptDialog.new()
+	world_dialog.title = "Kayıp Işıkların Peşinde"
+	var content = VBoxContainer.new()
+	world_dialog.add_child(content)
+	var intro = Label.new()
+	intro.text = "Alphan ve Bıdık, Hayal Evreninin sekiz kayıp ışığını arıyor.\nBulunan ışıklar: %d/8" % world_completed.size()
+	content.add_child(intro)
+	for i in range(1,destinations.size()):
+		var task = Button.new()
+		task.text = ("Tamamlandı • " if world_completed.has(i) else "Keşfet • ")+destinations[i]
+		task.custom_minimum_size = Vector2(450,44)
+		content.add_child(task)
+		task.pressed.connect(_travel_world.bind(i))
+	var achievements = Label.new()
+	achievements.text = "Başarılar: "+("İlk keşif • " if world_completed.size()>0 else "")+("Bıdık'ın dostu • " if pet_bond>=50 else "")+("Bilgi kahramanı • " if learned else "")+("Işık muhafızı" if world_completed.size()==8 else "")
+	content.add_child(achievements)
+	add_child(world_dialog)
+	world_dialog.confirmed.connect(_close_world_dialog)
+	world_dialog.canceled.connect(_close_world_dialog)
+	world_dialog.popup_centered(Vector2i(650,620))
