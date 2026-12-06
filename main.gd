@@ -1,4 +1,6 @@
 extends Node3D
+var menu_layer: CanvasLayer
+var menu_open := true
 var hero: CharacterBody3D
 var cam: Camera3D
 var axis := Vector2.ZERO
@@ -78,7 +80,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 17 - TEST\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 19\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -143,7 +145,84 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_17 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_19 nodes=",get_child_count())
+	_show_menu()
+func _show_menu():
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	add_child(menu_layer)
+	var bg = ColorRect.new()
+	bg.color = Color(0.035,0.075,0.14,0.97)
+	menu_layer.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center = CenterContainer.new()
+	bg.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column = VBoxContainer.new()
+	column.custom_minimum_size.x = 420
+	column.add_theme_constant_override("separation",14)
+	center.add_child(column)
+	var heading = Label.new()
+	heading.text = "ALPHAN WORLD"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size",52)
+	heading.add_theme_color_override("font_color",Color(1,0.84,0.48))
+	column.add_child(heading)
+	var subtitle = Label.new()
+	subtitle.text = "H A Y A L   E V R E N İ"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size",24)
+	column.add_child(subtitle)
+	var dedication = Label.new()
+	dedication.text = "Canım oğluma, babasından sevgiyle..."
+	dedication.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(dedication)
+	for title in ["Yeni Macera","Maceraya Devam Et","Ayarlar"]:
+		var button = Button.new()
+		button.text = title
+		button.custom_minimum_size.y = 64
+		button.add_theme_font_size_override("font_size",26)
+		var style = StyleBoxFlat.new()
+		style.bg_color = Color(0.10,0.19,0.30)
+		style.set_corner_radius_all(12)
+		style.set_border_width_all(1)
+		style.border_color = Color(0.8,0.65,0.36)
+		button.add_theme_stylebox_override("normal",style)
+		column.add_child(button)
+		if title == "Yeni Macera":
+			button.pressed.connect(_new_adventure)
+		elif title == "Maceraya Devam Et":
+			button.disabled = not FileAccess.file_exists("user://alphan_progress.cfg")
+			button.pressed.connect(_close_menu)
+		else:
+			button.pressed.connect(_menu_settings)
+	var version = Label.new()
+	version.text = "ANDROID • BUILD 19"
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(version)
+func _new_adventure():
+	lesson_index = 0
+	learned = false
+	pet_energy = 100
+	pet_hunger = 20
+	world_clock = 8
+	_save_progress()
+	_close_menu()
+func _close_menu():
+	menu_open = false
+	menu_layer.queue_free()
+func _menu_settings():
+	var dialog = AcceptDialog.new()
+	dialog.title = "Grafik ayarları"
+	var toggle = CheckButton.new()
+	toggle.text = "Dinamik gölgeler"
+	toggle.button_pressed = daylight.shadow_enabled
+	toggle.toggled.connect(func(enabled): daylight.shadow_enabled = enabled)
+	dialog.add_child(toggle)
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(420,180))
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -389,6 +468,8 @@ func _box(at: Vector3, dimensions: Vector3, tint: Color):
 		collision.shape = bounds
 		obstacle.add_child(collision)
 func _unhandled_input(event):
+	if menu_open:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed and finger == -1:
 			finger = event.index
@@ -399,6 +480,8 @@ func _unhandled_input(event):
 	if event is InputEventScreenDrag and event.index == finger:
 		axis = ((event.position-start)/90.0).limit_length()
 func _physics_process(delta):
+	if menu_open:
+		return
 	if hero == null or cam == null:
 		return
 	var movement = (axis + Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
