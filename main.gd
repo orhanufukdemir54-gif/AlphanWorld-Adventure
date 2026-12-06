@@ -3,6 +3,10 @@ var menu_layer: CanvasLayer
 var menu_open := true
 var world_index := 0
 var pet_bond := 0
+var adventure_xp := 0
+var power_cooldown := 0.0
+var power_time := 0.0
+var profile_label: Label
 var family_visits := 0
 var family_dialog: AcceptDialog
 var world_rewards: Array[Node3D] = []
@@ -118,7 +122,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 28\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 29\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -184,10 +188,11 @@ func _ready():
 	worlds_button.pressed.connect(_choose_world)
 	_setup_adventure_hud(hud)
 	_setup_mobile_controls(hud)
+	_setup_progression(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_28 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_29 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -242,7 +247,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 28"
+	version.text = "ANDROID • BUILD 29"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -478,6 +483,7 @@ func _open_lesson():
 func _answer(correct: bool, quiz: ConfirmationDialog):
 	var explanation = str(lessons[lesson_index][4])
 	if correct:
+		adventure_xp += 25
 		lesson_index += 1
 		learned = lesson_index >= lessons.size()
 		status.text = "Doğru! " + explanation
@@ -489,6 +495,7 @@ func _save_progress():
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("progress","worlds",world_completed)
+	cfg.set_value("progress","xp",adventure_xp)
 	cfg.set_value("pet","bond",pet_bond)
 	cfg.set_value("progress","family_visits",family_visits)
 	cfg.set_value("pet","hunger",pet_hunger)
@@ -500,6 +507,7 @@ func _load_progress():
 	if cfg.load("user://alphan_progress.cfg") == OK:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		world_completed.assign(cfg.get_value("progress","worlds",[]))
+		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
 		learned = lesson_index >= lessons.size()
@@ -531,6 +539,8 @@ func _care_pet():
 	else:
 		pet_energy = maxf(0,pet_energy-8)
 		status.text = "Bıdık seninle oynuyor!"
+	if pet_bond < 100:
+		adventure_xp += 5
 	pet_bond = mini(100,pet_bond+5)
 	status.text += " • Arkadaşlık %d%%" % pet_bond
 	_save_progress()
@@ -718,7 +728,11 @@ func _physics_process(delta):
 	if hero == null or cam == null:
 		return
 	var movement = (axis + Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
-	var speed = 9.0 if driving or sprint else 5.0
+	power_cooldown = maxf(0,power_cooldown-delta)
+	power_time = maxf(0,power_time-delta)
+	var speed = 12.0 if power_time > 0 else (9.0 if driving or sprint else 5.0)
+	if is_instance_valid(profile_label):
+		profile_label.text = "Seviye %d | XP %d | Güç %s" % [1+int(adventure_xp/100.0),adventure_xp,"Hazır" if power_cooldown <= 0 else str(ceili(power_cooldown))+" sn"]
 	movement = movement.rotated(-camera_yaw)
 	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
 	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
@@ -778,6 +792,7 @@ func _physics_process(delta):
 			if world_rewards.is_empty():
 				if not world_completed.has(world_index):
 					world_completed.append(world_index)
+					adventure_xp += 100
 					_save_progress()
 				status.text = "Tebrikler! Dünya keşfi tamamlandı."
 	patrol_time += delta
@@ -914,3 +929,34 @@ func _setup_mobile_controls(hud: CanvasLayer):
 	zoom.position += Vector2(-110,-250)
 	zoom.size = Vector2(90,54)
 	zoom.pressed.connect(func(): camera_distance = 5.0 if camera_distance > 6.0 else 9.0)
+
+func _setup_progression(hud: CanvasLayer):
+	profile_label = Label.new()
+	profile_label.position = Vector2(24,145)
+	hud.add_child(profile_label)
+	var power = Button.new()
+	power.text = "Işık gücü"
+	power.position = Vector2(270,590)
+	power.size = Vector2(150,60)
+	hud.add_child(power)
+	power.pressed.connect(_activate_power)
+	var inventory = Button.new()
+	inventory.text = "Çanta"
+	inventory.position = Vector2(670,24)
+	inventory.size = Vector2(120,60)
+	hud.add_child(inventory)
+	inventory.pressed.connect(_show_inventory)
+func _activate_power():
+	if menu_open or power_cooldown > 0:
+		return
+	power_time = 5.0
+	power_cooldown = 20.0
+	status.text = "Işık gücü! 5 saniye süper hız."
+func _show_inventory():
+	var dialog = AcceptDialog.new()
+	dialog.title = "Macera çantası"
+	dialog.dialog_text = "Deneyim: %d XP\nSeviye: %d\nDünya rozetleri: %d/8\nBıdık arkadaşlığı: %d%%" % [adventure_xp,1+int(adventure_xp/100.0),world_completed.size(),pet_bond]
+	add_child(dialog)
+	dialog.confirmed.connect(func(): dialog.queue_free())
+	dialog.canceled.connect(func(): dialog.queue_free())
+	dialog.popup_centered(Vector2i(480,300))
