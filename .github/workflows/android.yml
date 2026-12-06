@@ -33,11 +33,11 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           export ANDROID_HOME="$SDK_ROOT"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
       - uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -48,6 +48,14 @@ jobs:
           if [ ! -f ~/.android/debug.keystore ]; then keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"; fi
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
           test -f ~/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk
+          test -x "$JAVA_HOME/bin/jarsigner"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/zipalign"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
           sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|;s|^keystore/debug_user=.*|keystore/debug_user=\"androiddebugkey\"|;s|^keystore/debug_password=.*|keystore/debug_password=\"android\"|" export_presets.cfg
       - name: Smoke test
         run: |
@@ -58,9 +66,19 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --verbose --export-debug Android "$PWD/build/AlphanAdventure.apk"
+          set -o pipefail
+          godot --headless --verbose --export-debug Android "$PWD/build/AlphanAdventure.apk" 2>&1 | tee export.log
           test -s build/AlphanAdventure.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-diagnostics
+          path: |
+            import.log
+            smoke.log
+            export.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: AlphanAdventure-APK
