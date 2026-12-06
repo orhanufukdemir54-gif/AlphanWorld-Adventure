@@ -89,8 +89,17 @@ func _ready():
 	cat = Node3D.new()
 	add_child(cat)
 	cat.position = Vector3(1,0,1)
-	_part(cat, Vector3(0,0.3,0), Vector3(0.4,0.45,0.75), Color.LIGHT_GRAY)
-	_part(cat, Vector3(0,0.55,-0.4), Vector3(0.4,0.4,0.4), Color.WHITE)
+	_rounded(cat, Vector3(0,0.3,0), Vector3(0.4,0.45,0.75), Color.LIGHT_GRAY)
+	for i in range(3):
+		_rounded(cat,Vector3(0,0.47,-0.17+i*0.17),Vector3(0.32,0.08,0.09),Color.DIM_GRAY)
+	for x in [-0.13,0.13]:
+		for z in [-0.24,0.24]:
+			_rounded(cat,Vector3(x,0.12,z),Vector3(0.13,0.24,0.14),Color.WHITE)
+	_rounded(cat,Vector3(0,0.48,0.46),Vector3(0.11,0.5,0.12),Color.GRAY)
+	_rounded(cat, Vector3(0,0.55,-0.4), Vector3(0.4,0.4,0.4), Color.WHITE)
+	for x in [-0.09,0.09]:
+		_rounded(cat,Vector3(x,0.59,-0.57),Vector3(0.055,0.06,0.04),Color.OLIVE_DRAB)
+	_rounded(cat,Vector3(0,0.51,-0.59),Vector3(0.06,0.04,0.04),Color.PINK)
 	for i in range(2):
 		_part(cat, Vector3(-0.14+i*0.28,0.83,-0.4), Vector3(0.12,0.22,0.12), Color.GRAY)
 	for i in range(8):
@@ -144,10 +153,28 @@ func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	m.position = at
 	if parent == hero and at.y < -0.4:
 		limbs.append(m)
+func _rounded(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
+	var mesh = MeshInstance3D.new()
+	var sphere = SphereMesh.new()
+	sphere.radial_segments = 16
+	sphere.rings = 8
+	mesh.mesh = sphere
+	mesh.scale = dimensions
+	var material = StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.roughness = 0.85
+	mesh.material_override = material
+	parent.add_child(mesh)
+	mesh.position = at
 func _person(parent: Node3D, tint: Color):
-	_part(parent, Vector3(0,0.1,0), Vector3(0.65,0.75,0.38), tint)
-	_part(parent, Vector3(0,0.72,0), Vector3(0.48,0.48,0.45), Color.PEACH_PUFF)
-	_part(parent, Vector3(0,0.98,0), Vector3(0.5,0.13,0.46), Color.SADDLE_BROWN)
+	_rounded(parent, Vector3(0,0.1,0), Vector3(0.65,0.8,0.42), tint)
+	_rounded(parent, Vector3(0,0.72,0), Vector3(0.48,0.53,0.46), Color.PEACH_PUFF)
+	for side in [-1,1]:
+		_rounded(parent,Vector3(side*0.095,0.76,-0.21),Vector3(0.065,0.045,0.035),Color.WHITE)
+		_rounded(parent,Vector3(side*0.095,0.76,-0.23),Vector3(0.027,0.032,0.02),Color.SADDLE_BROWN)
+		_rounded(parent,Vector3(side*0.24,0.72,0),Vector3(0.09,0.15,0.12),Color.PEACH_PUFF)
+	_rounded(parent,Vector3(0,0.69,-0.23),Vector3(0.07,0.09,0.08),Color.PEACH_PUFF)
+	_rounded(parent, Vector3(0,0.93,0.035), Vector3(0.51,0.25,0.48), Color.SADDLE_BROWN)
 	for i in range(2):
 		var side = -1.0 if i == 0 else 1.0
 		_part(parent, Vector3(side*0.19,-0.58,0), Vector3(0.24,0.65,0.3), Color.DARK_SLATE_BLUE)
