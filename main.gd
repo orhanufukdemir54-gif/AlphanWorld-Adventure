@@ -12,6 +12,7 @@ var axis := Vector2.ZERO
 var finger := -1
 var start := Vector2.ZERO
 var cat: Node3D
+var cat_animation: AnimationPlayer
 var mother: Node3D
 var father: Node3D
 var status: Label
@@ -101,7 +102,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 23\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 24\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -112,19 +113,14 @@ func _ready():
 	cat = Node3D.new()
 	add_child(cat)
 	cat.position = Vector3(1,0,1)
-	_rounded(cat, Vector3(0,0.3,0), Vector3(0.4,0.45,0.75), Color.LIGHT_GRAY)
-	for i in range(3):
-		_rounded(cat,Vector3(0,0.47,-0.17+i*0.17),Vector3(0.32,0.08,0.09),Color.DIM_GRAY)
-	for x in [-0.13,0.13]:
-		for z in [-0.24,0.24]:
-			_rounded(cat,Vector3(x,0.12,z),Vector3(0.13,0.24,0.14),Color.WHITE)
-	_rounded(cat,Vector3(0,0.48,0.46),Vector3(0.11,0.5,0.12),Color.GRAY)
-	_rounded(cat, Vector3(0,0.55,-0.4), Vector3(0.4,0.4,0.4), Color.WHITE)
-	for x in [-0.09,0.09]:
-		_rounded(cat,Vector3(x,0.59,-0.57),Vector3(0.055,0.06,0.04),Color.OLIVE_DRAB)
-	_rounded(cat,Vector3(0,0.51,-0.59),Vector3(0.06,0.04,0.04),Color.PINK)
-	for i in range(2):
-		_part(cat, Vector3(-0.14+i*0.28,0.83,-0.4), Vector3(0.12,0.22,0.12), Color.GRAY)
+	var cat_scene = load("res://Bidik_V1.glb") as PackedScene
+	var cat_model = cat_scene.instantiate() as Node3D
+	cat.add_child(cat_model)
+	cat_model.rotation.y = PI
+	cat_animation = cat_model.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	if cat_animation != null:
+		print("BIDIK_ANIMATIONS ",cat_animation.get_animation_list())
+	print("BIDIK_MODEL_READY")
 	for i in range(8):
 		var coin = Node3D.new()
 		add_child(coin)
@@ -168,7 +164,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_23 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_24 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -223,7 +219,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 19"
+	version.text = "ANDROID • BUILD 24"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -364,7 +360,7 @@ func _rounded(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	parent.add_child(mesh)
 	mesh.position = at
 func _person(parent: Node3D, tint: Color):
-	var model_path = "res://assets/characters/alphan.glb"
+	var model_path = "res://Alphan_Prototype.glb"
 	if parent != hero:
 		model_path = "res://assets/characters/mother.glb" if tint == Color.PINK else "res://assets/characters/father.glb"
 	if ResourceLoader.exists(model_path):
@@ -374,6 +370,9 @@ func _person(parent: Node3D, tint: Color):
 			if model != null:
 				parent.add_child(model)
 				model.position.y = -0.9
+				if parent == hero:
+					model.rotation.y = PI
+					print("ALPHAN_MODEL_READY")
 				return
 	_person_placeholder(parent,tint)
 func _person_placeholder(parent: Node3D, tint: Color):
@@ -662,6 +661,13 @@ func _physics_process(delta):
 	hero.position.z = clampf(hero.position.z,-27,27)
 	if cat != null:
 		var target = Vector3(hero.position.x,0,hero.position.z)+Vector3(1,0,1)
+		if cat_animation != null:
+			var desired = "walk" if cat.position.distance_to(target)>1.1 else "idle"
+			for clip in cat_animation.get_animation_list():
+				if desired in clip.to_lower() and cat_animation.current_animation != clip:
+					cat_animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+					cat_animation.play(clip,0.15)
+					break
 		if cat.position.distance_to(target)>1.1:
 			cat.rotation.y = lerp_angle(cat.rotation.y,atan2(cat.position.x-target.x,cat.position.z-target.z),minf(delta*8,1))
 		if cat.position.distance_to(target)>1:
