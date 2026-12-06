@@ -10,6 +10,14 @@ var father: Node3D
 var status: Label
 var stars := 0
 var learned := false
+var lesson_index := 0
+var lessons := [
+	["Matematik", "24 taş gerekiyor. 6 taşlık kaç paket almalıyız?", "4 paket", "3 paket", "24 ÷ 6 = 4"],
+	["Fen", "Lambanın yanması için devre nasıl olmalı?", "Kapalı devre", "Açık devre", "Kapalı devrede akım dolaşır."],
+	["İngilizce", "Bıdık su istiyor. İngilizce su nedir?", "Water", "Milk", "Water = su."],
+	["Hayat bilgisi", "Nereden karşıya geçmeliyiz?", "Yaya geçidi", "Araçların arasından", "Güvenli geçiş için yaya geçidini kullan."],
+	["Türkçe", "Mutlu kelimesinin eş anlamlısı nedir?", "Sevinçli", "Üzgün", "Mutlu ve sevinçli yakın anlamlıdır."]
+]
 var coins: Array[Node3D] = []
 func _ready():
 	var sun = DirectionalLight3D.new()
@@ -88,6 +96,14 @@ func _ready():
 	interact.size = Vector2(220,90)
 	hud.add_child(interact)
 	interact.pressed.connect(_talk)
+	var pet = Button.new()
+	pet.text = "Bıdık"
+	pet.position = Vector2(650,590)
+	pet.size = Vector2(180,90)
+	hud.add_child(pet)
+	pet.pressed.connect(func(): status.text = "Bıdık: Miyav! Alphan ile keşfe hazır.")
+	_build_home()
+	_load_progress()
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -128,19 +144,47 @@ func _talk():
 		status.text = "Harika Alphan! Altınları keşfet. %d/8" % stars
 		return
 	var quiz = ConfirmationDialog.new()
-	quiz.title = "Aile görevi"
-	quiz.dialog_text = "24 taş gerekiyor. 6 taşlık kaç paket almalıyız?"
-	quiz.ok_button_text = "4 paket"
-	quiz.cancel_button_text = "3 paket"
+	var lesson = lessons[lesson_index]
+	quiz.title = lesson[0]
+	quiz.dialog_text = lesson[1]
+	var correct_first = lesson_index % 2 == 0
+	quiz.ok_button_text = lesson[2] if correct_first else lesson[3]
+	quiz.cancel_button_text = lesson[3] if correct_first else lesson[2]
 	add_child(quiz)
-	quiz.confirmed.connect(func(): 
-		learned = true
-		status.text = "Doğru! 24 ÷ 6 = 4."
-		quiz.queue_free())
-	quiz.canceled.connect(func():
-		status.text = "İpucu: 6 + 6 + 6 + 6 = 24. Tekrar dene!"
-		quiz.queue_free())
-	quiz.popup_centered(Vector2i(540,220))
+	quiz.confirmed.connect(func(): _answer(correct_first, quiz))
+	quiz.canceled.connect(func(): _answer(not correct_first, quiz))
+	quiz.popup_centered(Vector2i(620,250))
+func _answer(correct: bool, quiz: ConfirmationDialog):
+	var explanation = str(lessons[lesson_index][4])
+	if correct:
+		lesson_index += 1
+		learned = lesson_index >= lessons.size()
+		status.text = "Doğru! " + explanation
+		_save_progress()
+	else:
+		status.text = "İpucu: " + explanation
+	quiz.queue_free()
+func _save_progress():
+	var cfg = ConfigFile.new()
+	cfg.set_value("progress","lesson",lesson_index)
+	cfg.save("user://alphan_progress.cfg")
+func _load_progress():
+	var cfg = ConfigFile.new()
+	if cfg.load("user://alphan_progress.cfg") == OK:
+		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		learned = lesson_index >= lessons.size()
+func _build_home():
+	_box(Vector3(0,0.08,-7),Vector3(8,0.15,6),Color.WHEAT)
+	_box(Vector3(0,1.5,-10),Vector3(8,3,0.25),Color.BISQUE)
+	_box(Vector3(-4,1.5,-7),Vector3(0.25,3,6),Color.BISQUE)
+	_box(Vector3(4,1.5,-7),Vector3(0.25,3,6),Color.BISQUE)
+	_box(Vector3(-2,0.45,-8),Vector3(2,0.9,1),Color.CORNFLOWER_BLUE)
+	_box(Vector3(2,0.55,-8),Vector3(1.5,0.15,1.2),Color.SADDLE_BROWN)
+	var sign = Label3D.new()
+	sign.text = "Alphan'ın Evi"
+	add_child(sign)
+	sign.position = Vector3(0,3.5,-7)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 func _build_landmarks():
 	_box(Vector3(0,0.05,0), Vector3(3,0.1,45), Color.SANDY_BROWN)
 	for i in range(6):
@@ -170,7 +214,7 @@ func _box(at: Vector3, dimensions: Vector3, tint: Color):
 	mesh.material_override = material
 	add_child(mesh)
 	mesh.position = at
-func _input(event):
+func _unhandled_input(event):
 	if event is InputEventScreenTouch:
 		if event.pressed and finger == -1:
 			finger = event.index
