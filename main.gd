@@ -10,6 +10,8 @@ var profile_label: Label
 var family_visits := 0
 var family_dialog: AcceptDialog
 var world_rewards: Array[Node3D] = []
+var reward_dialog: AcceptDialog
+var reward_sound: AudioStreamPlayer
 var world_completed: Array[int] = []
 var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
 var world_zone: Node3D
@@ -192,6 +194,7 @@ func _ready():
 	_setup_mobile_controls(hud)
 	_setup_progression(hud)
 	_setup_story(hud)
+	_setup_reward_sound()
 	_upgrade_hud(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
@@ -493,6 +496,7 @@ func _open_lesson():
 func _answer(correct: bool, quiz: ConfirmationDialog):
 	var explanation = str(lessons[lesson_index][4])
 	if correct:
+		_play_reward_sound()
 		adventure_xp += 25
 		lesson_index += 1
 		learned = lesson_index >= lessons.size()
@@ -733,7 +737,7 @@ func _physics_process(delta):
 		else:
 			mission_marker.visible = false
 			mission_label.text = world_tasks[world_index] + " • %d/6" % (6-world_rewards.size())
-	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog):
+	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog):
 		return
 	if hero == null or cam == null:
 		return
@@ -790,6 +794,7 @@ func _physics_process(delta):
 			coins.erase(coin)
 			coin.queue_free()
 			stars += 1
+			_play_reward_sound()
 			status.text = "Alphan | Altın: %d/8" % stars
 	if driving:
 		car.position = Vector3(hero.position.x,0,hero.position.z)
@@ -798,6 +803,7 @@ func _physics_process(delta):
 	for reward in world_rewards.duplicate():
 		reward.rotate_y(delta*2)
 		if hero.global_position.distance_to(reward.global_position)<1.3:
+			_play_reward_sound()
 			world_rewards.erase(reward)
 			reward.queue_free()
 			if world_rewards.is_empty():
@@ -805,6 +811,7 @@ func _physics_process(delta):
 					world_completed.append(world_index)
 					adventure_xp += 100
 					_save_progress()
+					_show_world_reward()
 				status.text = "Bir kayıp ışık bulundu! %d/8" % world_completed.size()
 				if world_completed.size() == 8:
 					status.text = "Tebrikler Alphan! Hayal Evreninin bütün ışıklarını buldun!"
@@ -901,7 +908,19 @@ func _travel_world(index: int):
 		var reward = Node3D.new()
 		world_zone.add_child(reward)
 		reward.position = Vector3(sin(i*2.4)*10,0.8,cos(i*2.4)*10)
-		_rounded(reward,Vector3.ZERO,Vector3(0.6,0.6,0.6),Color.GOLD)
+		var crystal = MeshInstance3D.new()
+		var gem = SphereMesh.new()
+		gem.radial_segments = 6
+		gem.rings = 3
+		gem.radius = 0.4
+		gem.height = 1.1
+		crystal.mesh = gem
+		var glow = StandardMaterial3D.new()
+		glow.albedo_color = Color.GOLD
+		glow.emission_enabled = true
+		glow.emission = Color(1.0,0.65,0.12)
+		crystal.material_override = glow
+		reward.add_child(crystal)
 		world_rewards.append(reward)
 		if index == 2 or index == 3:
 			var platform = StaticBody3D.new()
@@ -1070,3 +1089,44 @@ func _upgrade_hud(hud: CanvasLayer):
 			child.text = "Güç"
 		if child is Button and child.text == "Konuş / Görev":
 			child.text = "Görev"
+
+func _setup_reward_sound():
+	reward_sound = AudioStreamPlayer.new()
+	add_child(reward_sound)
+	var wav = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var data = PackedByteArray()
+	var count = 11025
+	data.resize(count*2)
+	for i in range(count):
+		var t = float(i)/22050.0
+		var frequency = 523.25 if t < 0.15 else (659.25 if t < 0.3 else 783.99)
+		var envelope = minf(1.0,fmod(t,0.15)*100.0)*maxf(0.0,1.0-t*2.0)
+		data.encode_s16(i*2,int(sin(TAU*frequency*t)*envelope*14000.0))
+	wav.data = data
+	reward_sound.stream = wav
+
+func _play_reward_sound():
+	if is_instance_valid(reward_sound):
+		reward_sound.play()
+
+func _show_world_reward():
+	axis = Vector2.ZERO
+	finger = -1
+	camera_finger = -1
+	reward_dialog = AcceptDialog.new()
+	reward_dialog.title = "TEBRİKLER ALPHAN!"
+	reward_dialog.dialog_text = "%s rozeti kazanıldı!\n+100 XP • Seviye %d\nKayıp ışıklar: %d / 8" % [destinations[world_index],1+int(adventure_xp/100.0),world_completed.size()]
+	reward_dialog.get_label().add_theme_font_size_override("font_size",32)
+	reward_dialog.ok_button_text = "Maceraya devam"
+	reward_dialog.get_ok_button().add_theme_font_size_override("font_size",28)
+	add_child(reward_dialog)
+	reward_dialog.confirmed.connect(_close_reward)
+	reward_dialog.canceled.connect(_close_reward)
+	reward_dialog.popup_centered(Vector2i(720,340))
+
+func _close_reward():
+	if is_instance_valid(reward_dialog):
+		reward_dialog.queue_free()
+		reward_dialog = null
