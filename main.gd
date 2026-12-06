@@ -2,6 +2,9 @@ extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
 var world_index := 0
+var pet_bond := 0
+var family_visits := 0
+var family_dialog: AcceptDialog
 var world_rewards: Array[Node3D] = []
 var world_completed: Array[int] = []
 var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
@@ -115,7 +118,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 27\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 28\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -184,7 +187,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_27 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_28 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -239,7 +242,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 27"
+	version.text = "ANDROID • BUILD 28"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -423,11 +426,41 @@ func _jump():
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if world_index != 0:
+		status.text = "Ailenle konuşmak için mahalleye dön."
+		return
+	if is_instance_valid(family_dialog):
+		return
 	if hero.position.distance_to(mother.position) > 4 and hero.position.distance_to(father.position) > 4:
 		status.text = "Anne veya babana yaklaş. Altın: %d/8" % stars
 		return
+	var parent_name = "Anne" if hero.position.distance_to(mother.position) < hero.position.distance_to(father.position) else "Baba"
+	family_dialog = AcceptDialog.new()
+	family_dialog.title = parent_name
+	family_dialog.dialog_text = "Hoş geldin Alphan! Bıdık ile yeni maceralar keşfetmeye hazır mısın?"
+	family_dialog.ok_button_text = "Sohbeti bitir"
+	if not learned:
+		family_dialog.add_button("Birlikte öğrenelim",true,"lesson")
+	family_dialog.add_button("Bıdık görevi",true,"pet")
+	add_child(family_dialog)
+	family_dialog.custom_action.connect(_family_action)
+	family_dialog.confirmed.connect(_close_family_dialog)
+	family_dialog.canceled.connect(_close_family_dialog)
+	family_dialog.popup_centered(Vector2i(620,260))
+	family_visits += 1
+	_save_progress()
+func _close_family_dialog():
+	if is_instance_valid(family_dialog):
+		family_dialog.queue_free()
+		family_dialog = null
+func _family_action(action: StringName):
+	_close_family_dialog()
+	if action == "lesson":
+		_open_lesson()
+	else:
+		status.text = "Aile görevi: Bıdık'a mama ver veya onunla oyna."
+func _open_lesson():
 	if learned:
-		status.text = "Harika Alphan! Altınları keşfet. %d/8" % stars
 		return
 	var quiz = ConfirmationDialog.new()
 	var lesson = lessons[lesson_index]
@@ -435,10 +468,12 @@ func _talk():
 	quiz.dialog_text = lesson[1]
 	var correct_first = lesson_index % 2 == 0
 	quiz.ok_button_text = lesson[2] if correct_first else lesson[3]
-	quiz.cancel_button_text = lesson[3] if correct_first else lesson[2]
+	quiz.cancel_button_text = "Kapat"
+	quiz.add_button(lesson[3] if correct_first else lesson[2],true,"other")
 	add_child(quiz)
 	quiz.confirmed.connect(func(): _answer(correct_first, quiz))
-	quiz.canceled.connect(func(): _answer(not correct_first, quiz))
+	quiz.custom_action.connect(func(_action): _answer(not correct_first, quiz))
+	quiz.canceled.connect(func(): quiz.queue_free())
 	quiz.popup_centered(Vector2i(620,250))
 func _answer(correct: bool, quiz: ConfirmationDialog):
 	var explanation = str(lessons[lesson_index][4])
@@ -454,6 +489,8 @@ func _save_progress():
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("progress","worlds",world_completed)
+	cfg.set_value("pet","bond",pet_bond)
+	cfg.set_value("progress","family_visits",family_visits)
 	cfg.set_value("pet","hunger",pet_hunger)
 	cfg.set_value("pet","energy",pet_energy)
 	cfg.set_value("world","clock",world_clock)
@@ -463,6 +500,8 @@ func _load_progress():
 	if cfg.load("user://alphan_progress.cfg") == OK:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		world_completed.assign(cfg.get_value("progress","worlds",[]))
+		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
+		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
 		learned = lesson_index >= lessons.size()
 		pet_hunger = clampf(float(cfg.get_value("pet","hunger",20)),0,100)
 		pet_energy = clampf(float(cfg.get_value("pet","energy",100)),0,100)
@@ -492,6 +531,8 @@ func _care_pet():
 	else:
 		pet_energy = maxf(0,pet_energy-8)
 		status.text = "Bıdık seninle oynuyor!"
+	pet_bond = mini(100,pet_bond+5)
+	status.text += " • Arkadaşlık %d%%" % pet_bond
 	_save_progress()
 func _update_world(delta: float):
 	world_clock = fmod(world_clock+delta/45.0,24.0)
@@ -672,7 +713,7 @@ func _physics_process(delta):
 		else:
 			mission_marker.visible = false
 			mission_label.text = world_tasks[world_index] + " • %d/6" % (6-world_rewards.size())
-	if menu_open or is_instance_valid(world_dialog):
+	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog):
 		return
 	if hero == null or cam == null:
 		return
@@ -741,8 +782,13 @@ func _physics_process(delta):
 				status.text = "Tebrikler! Dünya keşfi tamamlandı."
 	patrol_time += delta
 	if mother != null and father != null:
-		mother.position = Vector3(-3+sin(patrol_time*0.4)*0.7,1,-3)
-		father.position = Vector3(3,1,-3+sin(patrol_time*0.35)*0.7)
+		mother.position = Vector3(-3,1,-3)
+		father.position = Vector3(3,1,-3)
+		if world_index == 0:
+			for parent in [mother,father]:
+				var offset = hero.position-parent.position
+				if offset.length()<5.0 and offset.length()>0.5:
+					parent.rotation.y = lerp_angle(parent.rotation.y,atan2(-offset.x,-offset.z),minf(delta*4,1))
 	cam.position = cam.position.lerp(hero.position+Vector3(0,4,camera_distance).rotated(Vector3.UP,camera_yaw),minf(delta*6,1))
 	cam.look_at(hero.position)
 
