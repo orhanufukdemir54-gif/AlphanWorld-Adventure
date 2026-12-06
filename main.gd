@@ -1,6 +1,10 @@
 extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
+var world_index := 0
+var world_zone: Node3D
+var world_dialog: AcceptDialog
+var destinations := ["Mahalle", "Orman", "Çöl", "Ay", "Matematik Krallığı", "Bilim Gezegeni", "İngilizce Macera Şehri", "Yaşam Vadisi", "Türkçe Hikâye Ormanı"]
 var mission_label: Label
 var map_view: Control
 var map_player: ColorRect
@@ -102,7 +106,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 24\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 25\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -160,11 +164,17 @@ func _ready():
 	drive.size = Vector2(180,90)
 	hud.add_child(drive)
 	drive.pressed.connect(_toggle_car)
+	var worlds_button = Button.new()
+	worlds_button.text = "Dünyalar"
+	worlds_button.position = Vector2(470,24)
+	worlds_button.size = Vector2(180,64)
+	hud.add_child(worlds_button)
+	worlds_button.pressed.connect(_choose_world)
 	_setup_adventure_hud(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_24 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_25 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -219,7 +229,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 24"
+	version.text = "ANDROID • BUILD 25"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -494,6 +504,8 @@ func _build_transport():
 		for z in [-0.85,0.85]:
 			_part(car,Vector3(x,0.3,z),Vector3(0.3,0.6,0.6),Color.BLACK)
 func _toggle_car():
+	if world_index != 0:
+		return
 	if driving:
 		driving = false
 		hero.visible = true
@@ -637,8 +649,12 @@ func _unhandled_input(event):
 		axis = ((event.position-start)/90.0).limit_length()
 func _physics_process(delta):
 	if not menu_open and is_instance_valid(mission_label):
-		_update_mission()
-	if menu_open:
+		if world_index == 0:
+			_update_mission()
+		else:
+			mission_marker.visible = false
+			mission_label.text = destinations[world_index] + " • Serbest keşif"
+	if menu_open or is_instance_valid(world_dialog):
 		return
 	if hero == null or cam == null:
 		return
@@ -660,7 +676,7 @@ func _physics_process(delta):
 	hero.position.x = clampf(hero.position.x,-27,27)
 	hero.position.z = clampf(hero.position.z,-27,27)
 	if cat != null:
-		var target = Vector3(hero.position.x,0,hero.position.z)+Vector3(1,0,1)
+		var target = Vector3(hero.position.x,50.0 if world_index > 0 else 0.0,hero.position.z)+Vector3(1,0,1)
 		if cat_animation != null:
 			var desired = "walk" if cat.position.distance_to(target)>1.1 else "idle"
 			for clip in cat_animation.get_animation_list():
@@ -698,3 +714,70 @@ func _physics_process(delta):
 		father.position = Vector3(3,1,-3+sin(patrol_time*0.35)*0.7)
 	cam.position = cam.position.lerp(hero.position+Vector3(0,4,8),minf(delta*6,1))
 	cam.look_at(hero.position)
+
+func _choose_world():
+	if is_instance_valid(world_dialog):
+		return
+	axis = Vector2.ZERO
+	finger = -1
+	world_dialog = AcceptDialog.new()
+	world_dialog.title = "Hayal Evreni • Dünya seç"
+	var choices = VBoxContainer.new()
+	world_dialog.add_child(choices)
+	for i in range(destinations.size()):
+		var button = Button.new()
+		button.text = destinations[i]
+		button.custom_minimum_size = Vector2(420,44)
+		choices.add_child(button)
+		button.pressed.connect(_travel_world.bind(i))
+	add_child(world_dialog)
+	world_dialog.confirmed.connect(_close_world_dialog)
+	world_dialog.canceled.connect(_close_world_dialog)
+	world_dialog.popup_centered(Vector2i(500,540))
+func _close_world_dialog():
+	if is_instance_valid(world_dialog):
+		world_dialog.queue_free()
+		world_dialog = null
+func _travel_world(index: int):
+	_close_world_dialog()
+	world_index = index
+	if is_instance_valid(world_zone):
+		world_zone.free()
+		world_zone = null
+	driving = false
+	hero.visible = true
+	hero.velocity = Vector3.ZERO
+	hero.position = Vector3(0,1,0)
+	cat.position = Vector3(1,0,1)
+	if index == 0:
+		status.text = "Mahalleye hoş geldin!"
+		return
+	world_zone = Node3D.new()
+	add_child(world_zone)
+	var colors = [Color.GREEN,Color.FOREST_GREEN,Color.SANDY_BROWN,Color.SLATE_GRAY,Color.MEDIUM_PURPLE,Color.DARK_CYAN,Color.STEEL_BLUE,Color.OLIVE_DRAB,Color.ROSY_BROWN]
+	var tint: Color = colors[index]
+	# Distinct exploration arena above the original neighborhood.
+	world_zone.position = Vector3(0,50,0)
+	var ground = StaticBody3D.new()
+	world_zone.add_child(ground)
+	ground.position.y = -0.5
+	_part(ground,Vector3.ZERO,Vector3(56,1,56),tint.darkened(0.35))
+	var shape = CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(56,1,56)
+	ground.add_child(shape)
+	for i in range(18):
+		var at = Vector3(sin(i*2.4)*18,1,cos(i*2.4)*18)
+		_part(world_zone,at,Vector3(1.4,2,1.4),tint.lightened(0.3))
+		_rounded(world_zone,at+Vector3.UP*1.6,Vector3(2,2,2),tint)
+	var title = Label3D.new()
+	title.text = destinations[index]
+	title.font_size = 100
+	title.pixel_size = 0.015
+	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	world_zone.add_child(title)
+	title.position = Vector3(0,3,-5)
+	hero.position = Vector3(0,51,0)
+	cat.position = Vector3(1,50,1)
+	cam.position = hero.position+Vector3(0,4,8)
+	status.text = destinations[index]+" • Keşif alanı"
