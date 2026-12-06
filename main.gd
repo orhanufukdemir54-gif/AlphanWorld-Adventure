@@ -13,6 +13,7 @@ var world_rewards: Array[Node3D] = []
 var challenge_dialog: AcceptDialog
 var reward_dialog: AcceptDialog
 var reward_sound: AudioStreamPlayer
+var adventure_music: AudioStreamPlayer
 var world_completed: Array[int] = []
 var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
 var world_zone: Node3D
@@ -196,6 +197,7 @@ func _ready():
 	_setup_progression(hud)
 	_setup_story(hud)
 	_setup_reward_sound()
+	_setup_adventure_music()
 	_upgrade_hud(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
@@ -277,16 +279,28 @@ func _close_menu():
 	menu_layer.queue_free()
 func _menu_settings():
 	var dialog = AcceptDialog.new()
-	dialog.title = "Grafik ayarları"
+	dialog.title = "Oyun ayarları"
 	var toggle = CheckButton.new()
 	toggle.text = "Dinamik gölgeler"
 	toggle.button_pressed = daylight.shadow_enabled
 	toggle.toggled.connect(func(enabled): daylight.shadow_enabled = enabled)
-	dialog.add_child(toggle)
+	var settings = VBoxContainer.new()
+	dialog.add_child(settings)
+	settings.add_child(toggle)
+	var music_toggle = CheckButton.new()
+	music_toggle.text = "Macera müziği"
+	music_toggle.button_pressed = adventure_music.playing
+	music_toggle.toggled.connect(func(enabled):
+		if enabled:
+			adventure_music.play()
+		else:
+			adventure_music.stop()
+	)
+	settings.add_child(music_toggle)
 	add_child(dialog)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(420,180))
+	dialog.popup_centered(Vector2i(540,280))
 func _setup_adventure_hud(hud: CanvasLayer):
 	var back = Button.new()
 	back.text = "Ana Menü"
@@ -1201,3 +1215,31 @@ func _finish_challenge(correct: bool, explanation: String):
 	else:
 		status.text = "İpucu: " + explanation
 		_open_world_challenge.call_deferred()
+
+func _setup_adventure_music():
+	adventure_music = AudioStreamPlayer.new()
+	add_child(adventure_music)
+	var wav = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var melody = [261.63,329.63,392.0,440.0,392.0,329.63,293.66,329.63,349.23,440.0,523.25,440.0,392.0,349.23,329.63,293.66]
+	var bass = [130.81,110.0,87.31,98.0]
+	var count = 22050*8
+	var data = PackedByteArray()
+	data.resize(count*2)
+	for i in range(count):
+		var t = float(i)/22050.0
+		var beat = int(t*2.0)
+		var phase = fmod(t,0.5)
+		var envelope = minf(phase*40.0,1.0)*maxf(0.0,1.0-phase*2.0)
+		var note: float = melody[beat%16]
+		var root: float = bass[int(beat/4.0)%4]
+		var sample = (sin(TAU*note*phase)*0.7+sin(TAU*note*2.0*phase)*0.12)*envelope
+		sample += sin(TAU*root*t)*0.16*minf(1.0,fmod(t,2.0)*12.0)*minf(1.0,(2.0-fmod(t,2.0))*12.0)
+		data.encode_s16(i*2,int(sample*10000.0))
+	wav.data = data
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = count
+	adventure_music.stream = wav
+	adventure_music.volume_db = -8.0
+	adventure_music.play()
