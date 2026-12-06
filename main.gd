@@ -11,6 +11,12 @@ var status: Label
 var stars := 0
 var walk_time := 0.0
 var patrol_time := 0.0
+var daylight: DirectionalLight3D
+var atmosphere: WorldEnvironment
+var world_clock := 8.0
+var pet_energy := 100.0
+var pet_hunger := 20.0
+var world_info: Label
 var car: Node3D
 var driving := false
 var limbs: Array[Node3D] = []
@@ -27,6 +33,8 @@ var coins: Array[Node3D] = []
 func _ready():
 	var sun = DirectionalLight3D.new()
 	add_child(sun)
+	daylight = sun
+	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(-60,-30,0)
 	var env = WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -35,6 +43,7 @@ func _ready():
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color.WHITE
 	add_child(env)
+	atmosphere = env
 	var floor_body = StaticBody3D.new()
 	add_child(floor_body)
 	floor_body.position.y = -0.5
@@ -106,7 +115,11 @@ func _ready():
 	pet.position = Vector2(650,590)
 	pet.size = Vector2(180,90)
 	hud.add_child(pet)
-	pet.pressed.connect(func(): status.text = "Bıdık: Miyav! Alphan ile keşfe hazır.")
+	pet.pressed.connect(_care_pet)
+	world_info = Label.new()
+	world_info.position = Vector2(24,110)
+	world_info.add_theme_font_size_override("font_size",22)
+	hud.add_child(world_info)
 	_build_home()
 	_build_park()
 	_build_transport()
@@ -182,12 +195,18 @@ func _answer(correct: bool, quiz: ConfirmationDialog):
 func _save_progress():
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
+	cfg.set_value("pet","hunger",pet_hunger)
+	cfg.set_value("pet","energy",pet_energy)
+	cfg.set_value("world","clock",world_clock)
 	cfg.save("user://alphan_progress.cfg")
 func _load_progress():
 	var cfg = ConfigFile.new()
 	if cfg.load("user://alphan_progress.cfg") == OK:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		learned = lesson_index >= lessons.size()
+		pet_hunger = clampf(float(cfg.get_value("pet","hunger",20)),0,100)
+		pet_energy = clampf(float(cfg.get_value("pet","energy",100)),0,100)
+		world_clock = fposmod(float(cfg.get_value("world","clock",8)),24)
 func _build_home():
 	_box(Vector3(0,0.08,-7),Vector3(8,0.15,6),Color.WHEAT)
 	_box(Vector3(0,1.5,-10),Vector3(8,3,0.25),Color.BISQUE)
@@ -200,6 +219,30 @@ func _build_home():
 	add_child(sign)
 	sign.position = Vector3(0,3.5,-7)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+func _care_pet():
+	if hero.position.distance_to(cat.position)>3:
+		status.text = "Bıdık'a yaklaş."
+		return
+	if pet_hunger > 35:
+		pet_hunger = maxf(0,pet_hunger-35)
+		status.text = "Bıdık mamasını yedi."
+	elif pet_energy < 40:
+		pet_energy = minf(100,pet_energy+40)
+		status.text = "Bıdık dinlendi."
+	else:
+		pet_energy = maxf(0,pet_energy-8)
+		status.text = "Bıdık seninle oynuyor!"
+	_save_progress()
+func _update_world(delta: float):
+	world_clock = fmod(world_clock+delta/45.0,24.0)
+	var light = clampf(sin((world_clock-6.0)*PI/12.0),0.0,1.0)
+	daylight.light_energy = 0.08+light*1.1
+	daylight.rotation_degrees.x = -15-light*65
+	atmosphere.environment.background_color = Color(0.04,0.07,0.16).lerp(Color.SKY_BLUE,light)
+	atmosphere.environment.ambient_light_energy = 0.25+light*0.65
+	pet_hunger = minf(100,pet_hunger+delta*0.12)
+	pet_energy = maxf(0,pet_energy-delta*0.06)
+	world_info.text = "%02d:%02d | Bıdık: Tokluk %d%% • Enerji %d%% | Eğitim %d/5" % [int(world_clock),int(fmod(world_clock,1.0)*60),int(100-pet_hunger),int(pet_energy),lesson_index]
 func _build_transport():
 	_box(Vector3(-5,0.06,0),Vector3(3,0.12,45),Color.DIM_GRAY)
 	for i in range(15):
@@ -328,6 +371,7 @@ func _physics_process(delta):
 	if driving:
 		car.position = Vector3(hero.position.x,0,hero.position.z)
 		car.rotation.y = hero.rotation.y
+	_update_world(delta)
 	patrol_time += delta
 	if mother != null and father != null:
 		mother.position = Vector3(-3+sin(patrol_time*0.4)*0.7,1,-3)
