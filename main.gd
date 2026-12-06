@@ -101,7 +101,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 22\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 23\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -168,7 +168,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_22 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_23 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -364,6 +364,19 @@ func _rounded(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	parent.add_child(mesh)
 	mesh.position = at
 func _person(parent: Node3D, tint: Color):
+	var model_path = "res://assets/characters/alphan.glb"
+	if parent != hero:
+		model_path = "res://assets/characters/mother.glb" if tint == Color.PINK else "res://assets/characters/father.glb"
+	if ResourceLoader.exists(model_path):
+		var packed = load(model_path) as PackedScene
+		if packed != null:
+			var model = packed.instantiate() as Node3D
+			if model != null:
+				parent.add_child(model)
+				model.position.y = -0.9
+				return
+	_person_placeholder(parent,tint)
+func _person_placeholder(parent: Node3D, tint: Color):
 	_rounded(parent, Vector3(0,0.1,0), Vector3(0.65,0.8,0.42), tint)
 	_rounded(parent, Vector3(0,0.72,0), Vector3(0.48,0.53,0.46), Color.PEACH_PUFF)
 	for side in [-1,1]:
