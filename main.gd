@@ -10,6 +10,9 @@ var father: Node3D
 var status: Label
 var stars := 0
 var walk_time := 0.0
+var patrol_time := 0.0
+var car: Node3D
+var driving := false
 var limbs: Array[Node3D] = []
 var learned := false
 var lesson_index := 0
@@ -106,6 +109,13 @@ func _ready():
 	pet.pressed.connect(func(): status.text = "Bıdık: Miyav! Alphan ile keşfe hazır.")
 	_build_home()
 	_build_park()
+	_build_transport()
+	var drive = Button.new()
+	drive.text = "Araç"
+	drive.position = Vector2(460,590)
+	drive.size = Vector2(180,90)
+	hud.add_child(drive)
+	drive.pressed.connect(_toggle_car)
 	_load_progress()
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
@@ -139,7 +149,7 @@ func _npc(title: String, at: Vector3, tint: Color) -> Node3D:
 	n.add_child(tag)
 	return n
 func _jump():
-	if hero.is_on_floor():
+	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
 	if hero.position.distance_to(mother.position) > 4 and hero.position.distance_to(father.position) > 4:
@@ -190,6 +200,28 @@ func _build_home():
 	add_child(sign)
 	sign.position = Vector3(0,3.5,-7)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+func _build_transport():
+	_box(Vector3(-5,0.06,0),Vector3(3,0.12,45),Color.DIM_GRAY)
+	for i in range(15):
+		_box(Vector3(-5,0.13,-21+i*3),Vector3(0.12,0.02,1.4),Color.WHITE)
+	car = Node3D.new()
+	add_child(car)
+	car.position = Vector3(-5,0,3)
+	_part(car,Vector3(0,0.45,0),Vector3(1.5,0.65,2.7),Color.CRIMSON)
+	_part(car,Vector3(0,1,0.1),Vector3(1.2,0.55,1.35),Color.LIGHT_SKY_BLUE)
+	for x in [-0.8,0.8]:
+		for z in [-0.85,0.85]:
+			_part(car,Vector3(x,0.3,z),Vector3(0.3,0.6,0.6),Color.BLACK)
+func _toggle_car():
+	if driving:
+		driving = false
+		hero.visible = true
+		hero.position += Vector3(1.8,0,0)
+	elif hero.position.distance_to(car.position)<3:
+		driving = true
+		hero.visible = false
+	else:
+		status.text = "Araca yaklaş ve tekrar dokun."
 func _build_park():
 	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
 	_box(Vector3(12,0.1,9),Vector3(6,0.15,6),Color.SANDY_BROWN)
@@ -246,8 +278,9 @@ func _physics_process(delta):
 	if hero == null or cam == null:
 		return
 	var movement = (axis + Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
-	hero.velocity.x = movement.x*5
-	hero.velocity.z = movement.y*5
+	var speed = 9.0 if driving else 5.0
+	hero.velocity.x = movement.x*speed
+	hero.velocity.z = movement.y*speed
 	if hero == null or cam == null:
 		return
 	hero.velocity.y -= 15*delta
@@ -274,5 +307,12 @@ func _physics_process(delta):
 			coin.queue_free()
 			stars += 1
 			status.text = "Alphan | Altın: %d/8" % stars
+	if driving:
+		car.position = Vector3(hero.position.x,0,hero.position.z)
+		car.rotation.y = hero.rotation.y
+	patrol_time += delta
+	if mother != null and father != null:
+		mother.position = Vector3(-3+sin(patrol_time*0.4)*0.7,1,-3)
+		father.position = Vector3(3,1,-3+sin(patrol_time*0.35)*0.7)
 	cam.position = cam.position.lerp(hero.position+Vector3(0,4,8),minf(delta*6,1))
 	cam.look_at(hero.position)
