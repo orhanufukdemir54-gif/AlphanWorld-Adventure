@@ -78,7 +78,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | Adventure 0.1\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 17 - TEST\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -141,6 +141,9 @@ func _ready():
 	hud.add_child(drive)
 	drive.pressed.connect(_toggle_car)
 	_load_progress()
+	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
+	assert(coins.size() == 8)
+	print("WORLD_READY_BUILD_17 nodes=",get_child_count())
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
