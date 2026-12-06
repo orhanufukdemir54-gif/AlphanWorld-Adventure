@@ -216,7 +216,8 @@ func _toggle_car():
 	if driving:
 		driving = false
 		hero.visible = true
-		hero.position += Vector3(1.8,0,0)
+		if not hero.test_move(hero.global_transform,Vector3(1.8,0,0)):
+			hero.position += Vector3(1.8,0,0)
 	elif hero.position.distance_to(car.position)<3:
 		driving = true
 		hero.visible = false
@@ -264,6 +265,14 @@ func _box(at: Vector3, dimensions: Vector3, tint: Color):
 	mesh.material_override = material
 	add_child(mesh)
 	mesh.position = at
+	if dimensions.y >= 0.5:
+		var obstacle = StaticBody3D.new()
+		mesh.add_child(obstacle)
+		var collision = CollisionShape3D.new()
+		var bounds = BoxShape3D.new()
+		bounds.size = dimensions
+		collision.shape = bounds
+		obstacle.add_child(collision)
 func _unhandled_input(event):
 	if event is InputEventScreenTouch:
 		if event.pressed and finger == -1:
@@ -299,7 +308,16 @@ func _physics_process(delta):
 		if cat.position.distance_to(target)>1.1:
 			cat.rotation.y = lerp_angle(cat.rotation.y,atan2(cat.position.x-target.x,cat.position.z-target.z),minf(delta*8,1))
 		if cat.position.distance_to(target)>1:
-			cat.position = cat.position.move_toward(target,delta*3)
+			var direction = (target-cat.position).normalized()
+			var origin = cat.position + Vector3.UP*0.4
+			var space = get_world_3d().direct_space_state
+			for angle in [0.0,0.65,-0.65,1.3,-1.3]:
+				var step = direction.rotated(Vector3.UP,angle)
+				var query = PhysicsRayQueryParameters3D.create(origin,origin+step*0.85)
+				query.exclude = [hero.get_rid()]
+				if space.intersect_ray(query).is_empty():
+					cat.position += step*delta*3
+					break
 	for coin in coins.duplicate():
 		coin.rotate_y(delta*2)
 		if hero.position.distance_to(coin.position)<1.2:
