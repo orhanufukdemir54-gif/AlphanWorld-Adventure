@@ -18,11 +18,20 @@ jobs:
           unzip -q Godot_v4.4.1-stable_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates
           mv templates ~/.local/share/godot/export_templates/4.4.1.stable
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: alphan-adventure-debug-signing-v1
       - name: Configure Android
         run: |
           mkdir -p ~/.config/godot ~/.android
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+          if [ ! -f ~/.android/debug.keystore ]; then keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"; fi
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+          test -f ~/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk
           sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|;s|^keystore/debug_user=.*|keystore/debug_user=\"androiddebugkey\"|;s|^keystore/debug_password=.*|keystore/debug_password=\"android\"|" export_presets.cfg
       - name: Smoke test
         run: |
@@ -33,9 +42,9 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --export-debug Android build/AlphanAdventure.apk
+          godot --headless --verbose --export-debug Android "$PWD/build/AlphanAdventure.apk"
           test -s build/AlphanAdventure.apk
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify build/AlphanAdventure.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk
       - uses: actions/upload-artifact@v4
         with:
           name: AlphanAdventure-APK
