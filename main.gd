@@ -1,6 +1,8 @@
 extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
+var mission_label: Label
+var mission_marker: Label3D
 var hero: CharacterBody3D
 var cam: Camera3D
 var axis := Vector2.ZERO
@@ -96,7 +98,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 20\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 21\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -159,12 +161,16 @@ func _ready():
 	drive.size = Vector2(180,90)
 	hud.add_child(drive)
 	drive.pressed.connect(_toggle_car)
+	_setup_adventure_hud(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_20 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_21 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
+	menu_open = true
+	axis = Vector2.ZERO
+	finger = -1
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
 	add_child(menu_layer)
@@ -226,6 +232,8 @@ func _new_adventure():
 	_save_progress()
 	_close_menu()
 func _close_menu():
+	axis = Vector2.ZERO
+	finger = -1
 	menu_open = false
 	menu_layer.queue_free()
 func _menu_settings():
@@ -240,6 +248,64 @@ func _menu_settings():
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(420,180))
+func _setup_adventure_hud(hud: CanvasLayer):
+	var back = Button.new()
+	back.text = "Ana Menü"
+	back.position = Vector2(1050,24)
+	back.size = Vector2(200,64)
+	back.add_theme_font_size_override("font_size",26)
+	hud.add_child(back)
+	back.pressed.connect(func(): 
+		_save_progress()
+		_show_menu()
+	)
+	status.add_theme_color_override("font_outline_color",Color.BLACK)
+	status.add_theme_constant_override("outline_size",8)
+	world_info.add_theme_color_override("font_outline_color",Color.BLACK)
+	world_info.add_theme_constant_override("outline_size",7)
+	var panel = PanelContainer.new()
+	panel.position = Vector2(24,170)
+	panel.custom_minimum_size = Vector2(440,96)
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(0.025,0.055,0.09,0.92)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel",style)
+	hud.add_child(panel)
+	mission_label = Label.new()
+	mission_label.add_theme_font_size_override("font_size",25)
+	panel.add_child(mission_label)
+	mission_marker = Label3D.new()
+	mission_marker.text = "▼ GÖREV"
+	mission_marker.font_size = 72
+	mission_marker.pixel_size = 0.008
+	mission_marker.modulate = Color.GOLD
+	mission_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mission_marker.no_depth_test = true
+	add_child(mission_marker)
+	for child in hud.get_children():
+		if child is Button:
+			child.add_theme_font_size_override("font_size",25)
+func _update_mission():
+	var target: Node3D = mother
+	var task = "Anneye yaklaş ve Konuş / Görev'e dokun."
+	if learned:
+		target = null
+		for coin in coins:
+			if is_instance_valid(coin) and coin.visible:
+				if target == null or hero.position.distance_to(coin.position) < hero.position.distance_to(target.position):
+					target = coin
+		task = "Altınları keşfet ve topla."
+	if target == null:
+		mission_label.text = "MACERA TAMAMLANDI!\nMahalleyi özgürce keşfet."
+		mission_marker.visible = false
+		return
+	mission_marker.visible = true
+	mission_marker.position = target.position + Vector3(0,2.3,0)
+	mission_label.text = "AKTİF GÖREV • %d m\n%s" % [int(hero.position.distance_to(target.position)),task]
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -506,6 +572,14 @@ func _box(at: Vector3, dimensions: Vector3, tint: Color):
 		collision.shape = bounds
 		obstacle.add_child(collision)
 func _unhandled_input(event):
+	if event.is_action_pressed("ui_cancel"):
+		if menu_open:
+			_close_menu()
+		else:
+			_save_progress()
+			_show_menu()
+		get_viewport().set_input_as_handled()
+		return
 	if menu_open:
 		return
 	if event is InputEventScreenTouch:
@@ -518,6 +592,8 @@ func _unhandled_input(event):
 	if event is InputEventScreenDrag and event.index == finger:
 		axis = ((event.position-start)/90.0).limit_length()
 func _physics_process(delta):
+	if not menu_open and is_instance_valid(mission_label):
+		_update_mission()
 	if menu_open:
 		return
 	if hero == null or cam == null:
