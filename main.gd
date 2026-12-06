@@ -2,6 +2,9 @@ extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
 var world_index := 0
+var world_rewards: Array[Node3D] = []
+var world_completed: Array[int] = []
+var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
 var world_zone: Node3D
 var world_dialog: AcceptDialog
 var destinations := ["Mahalle", "Orman", "Çöl", "Ay", "Matematik Krallığı", "Bilim Gezegeni", "İngilizce Macera Şehri", "Yaşam Vadisi", "Türkçe Hikâye Ormanı"]
@@ -106,7 +109,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 25\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 26\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -174,7 +177,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_25 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_26 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -229,7 +232,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 25"
+	version.text = "ANDROID • BUILD 26"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -443,6 +446,7 @@ func _answer(correct: bool, quiz: ConfirmationDialog):
 func _save_progress():
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
+	cfg.set_value("progress","worlds",world_completed)
 	cfg.set_value("pet","hunger",pet_hunger)
 	cfg.set_value("pet","energy",pet_energy)
 	cfg.set_value("world","clock",world_clock)
@@ -451,6 +455,7 @@ func _load_progress():
 	var cfg = ConfigFile.new()
 	if cfg.load("user://alphan_progress.cfg") == OK:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		world_completed.assign(cfg.get_value("progress","worlds",[]))
 		learned = lesson_index >= lessons.size()
 		pet_hunger = clampf(float(cfg.get_value("pet","hunger",20)),0,100)
 		pet_energy = clampf(float(cfg.get_value("pet","energy",100)),0,100)
@@ -653,7 +658,7 @@ func _physics_process(delta):
 			_update_mission()
 		else:
 			mission_marker.visible = false
-			mission_label.text = destinations[world_index] + " • Serbest keşif"
+			mission_label.text = world_tasks[world_index] + " • %d/6" % (6-world_rewards.size())
 	if menu_open or is_instance_valid(world_dialog):
 		return
 	if hero == null or cam == null:
@@ -664,7 +669,7 @@ func _physics_process(delta):
 	hero.velocity.z = movement.y*speed
 	if hero == null or cam == null:
 		return
-	hero.velocity.y -= 15*delta
+	hero.velocity.y -= (5.0 if world_index == 3 else 15.0)*delta
 	hero.move_and_slide()
 	if movement.length() > 0.1:
 		hero.rotation.y = lerp_angle(hero.rotation.y,atan2(-movement.x,-movement.y),minf(delta*10,1))
@@ -708,6 +713,16 @@ func _physics_process(delta):
 		car.position = Vector3(hero.position.x,0,hero.position.z)
 		car.rotation.y = hero.rotation.y
 	_update_world(delta)
+	for reward in world_rewards.duplicate():
+		reward.rotate_y(delta*2)
+		if hero.global_position.distance_to(reward.global_position)<1.3:
+			world_rewards.erase(reward)
+			reward.queue_free()
+			if world_rewards.is_empty():
+				if not world_completed.has(world_index):
+					world_completed.append(world_index)
+					_save_progress()
+				status.text = "Tebrikler! Dünya keşfi tamamlandı."
 	patrol_time += delta
 	if mother != null and father != null:
 		mother.position = Vector3(-3+sin(patrol_time*0.4)*0.7,1,-3)
@@ -740,6 +755,7 @@ func _close_world_dialog():
 		world_dialog = null
 func _travel_world(index: int):
 	_close_world_dialog()
+	world_rewards.clear()
 	world_index = index
 	if is_instance_valid(world_zone):
 		world_zone.free()
@@ -781,3 +797,18 @@ func _travel_world(index: int):
 	cat.position = Vector3(1,50,1)
 	cam.position = hero.position+Vector3(0,4,8)
 	status.text = destinations[index]+" • Keşif alanı"
+	for i in range(6):
+		var reward = Node3D.new()
+		world_zone.add_child(reward)
+		reward.position = Vector3(sin(i*2.4)*10,0.8,cos(i*2.4)*10)
+		_rounded(reward,Vector3.ZERO,Vector3(0.6,0.6,0.6),Color.GOLD)
+		world_rewards.append(reward)
+		if index == 2 or index == 3:
+			var platform = StaticBody3D.new()
+			world_zone.add_child(platform)
+			platform.position = reward.position - Vector3.UP*0.55
+			_part(platform,Vector3.ZERO,Vector3(2,0.5,2),tint.lightened(0.5))
+			var collision = CollisionShape3D.new()
+			collision.shape = BoxShape3D.new()
+			collision.shape.size = Vector3(2,0.5,2)
+			platform.add_child(collision)
