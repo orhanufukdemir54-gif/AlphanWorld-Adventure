@@ -32,6 +32,8 @@ var stick_knob: Panel
 var sprint := false
 var start := Vector2.ZERO
 var cat: Node3D
+var hero_animation: AnimationPlayer
+var hero_model: Node3D
 var cat_animation: AnimationPlayer
 var mother: Node3D
 var father: Node3D
@@ -190,6 +192,7 @@ func _ready():
 	_setup_mobile_controls(hud)
 	_setup_progression(hud)
 	_setup_story(hud)
+	_upgrade_hud(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -254,6 +257,10 @@ func _show_menu():
 func _new_adventure():
 	lesson_index = 0
 	learned = false
+	adventure_xp = 0
+	pet_bond = 0
+	family_visits = 0
+	world_completed.clear()
 	pet_energy = 100
 	pet_hunger = 20
 	world_clock = 8
@@ -345,7 +352,7 @@ func _setup_minimap(hud: CanvasLayer):
 func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
 	var target: Node3D = mother
-	var task = "Anneye yaklaş ve Konuş / Görev'e dokun."
+	var task = "Anneye yaklaş.\nKonuş / Görev’e dokun."
 	if learned:
 		target = null
 		for coin in coins:
@@ -401,6 +408,8 @@ func _person(parent: Node3D, tint: Color):
 				model.position.y = -0.9
 				if parent == hero:
 					model.rotation.y = PI
+					hero_model = model
+					hero_animation = model.find_child("AnimationPlayer",true,false) as AnimationPlayer
 					print("ALPHAN_MODEL_READY")
 				return
 	_person_placeholder(parent,tint)
@@ -554,7 +563,7 @@ func _update_world(delta: float):
 	atmosphere.environment.ambient_light_energy = 0.25+light*0.65
 	pet_hunger = minf(100,pet_hunger+delta*0.12)
 	pet_energy = maxf(0,pet_energy-delta*0.06)
-	world_info.text = "%02d:%02d | Bıdık: Tokluk %d%% • Enerji %d%% | Eğitim %d/5" % [int(world_clock),int(fmod(world_clock,1.0)*60),int(100-pet_hunger),int(pet_energy),lesson_index]
+	world_info.text = "%02d:%02d • Tokluk %d%%\nEnerji %d%% • Eğitim %d/5" % [int(world_clock),int(fmod(world_clock,1.0)*60),int(100-pet_hunger),int(pet_energy),lesson_index]
 func _build_transport():
 	_box(Vector3(-5,0.06,0),Vector3(3,0.12,45),Color.DIM_GRAY)
 	for i in range(15):
@@ -748,6 +757,7 @@ func _physics_process(delta):
 		walk_time += delta*12
 	else:
 		walk_time = 0
+	_update_hero_animation(movement.length(), speed, delta)
 	for i in range(limbs.size()):
 		limbs[i].rotation.x = sin(walk_time + i*PI)*0.45 if movement.length()>0.1 else 0.0
 	hero.position.x = clampf(hero.position.x,-27,27)
@@ -1019,3 +1029,44 @@ func _apply_world_atmosphere(index: int):
 	env.fog_light_color = palettes[index]
 	env.fog_density = 0.012
 	daylight.light_color = Color(0.75,0.85,1.0) if index == 3 else Color.WHITE
+
+func _update_hero_animation(amount: float, speed: float, delta: float):
+	if not is_instance_valid(hero_model):
+		return
+	var desired = "idle"
+	if not hero.is_on_floor():
+		desired = "jump"
+	elif amount > 0.1:
+		desired = "run" if speed > 6.0 else "walk"
+	if is_instance_valid(hero_animation):
+		for clip in hero_animation.get_animation_list():
+			if desired in clip.to_lower():
+				if hero_animation.current_animation != clip or not hero_animation.is_playing():
+					hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if desired == "jump" else Animation.LOOP_LINEAR
+					hero_animation.play(clip,0.18)
+				hero_model.position.y = -0.9
+				return
+	hero_model.position.y = lerpf(hero_model.position.y,-0.9 + (absf(sin(walk_time))*0.07 if amount > 0.1 else 0.0),minf(delta*12,1.0))
+
+func _upgrade_hud(hud: CanvasLayer):
+	for child in hud.get_children():
+		if child is Button:
+			child.add_theme_font_size_override("font_size",32)
+		elif child is Label:
+			child.add_theme_font_size_override("font_size",30)
+			child.add_theme_color_override("font_outline_color",Color.BLACK)
+			child.add_theme_constant_override("outline_size",6)
+	status.position = Vector2(24,20)
+	status.text = "Alphan ve Bıdık"
+	world_info.position = Vector2(24,62)
+	profile_label.position = Vector2(24,140)
+	profile_label.add_theme_font_size_override("font_size",28)
+	mission_label.add_theme_font_size_override("font_size",32)
+	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mission_label.custom_minimum_size.x = 430
+	mission_label.get_parent().position = Vector2(24,190)
+	for child in hud.get_children():
+		if child is Button and child.text == "Işık gücü":
+			child.text = "Güç"
+		if child is Button and child.text == "Konuş / Görev":
+			child.text = "Görev"
