@@ -2,6 +2,9 @@ extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
 var mission_label: Label
+var map_view: Control
+var map_player: ColorRect
+var map_target: ColorRect
 var mission_marker: Label3D
 var hero: CharacterBody3D
 var cam: Camera3D
@@ -98,7 +101,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 21\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 22\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -165,7 +168,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_21 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_22 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -278,6 +281,7 @@ func _setup_adventure_hud(hud: CanvasLayer):
 	mission_label = Label.new()
 	mission_label.add_theme_font_size_override("font_size",25)
 	panel.add_child(mission_label)
+	_setup_minimap(hud)
 	mission_marker = Label3D.new()
 	mission_marker.text = "▼ GÖREV"
 	mission_marker.font_size = 72
@@ -289,7 +293,32 @@ func _setup_adventure_hud(hud: CanvasLayer):
 	for child in hud.get_children():
 		if child is Button:
 			child.add_theme_font_size_override("font_size",25)
+func _setup_minimap(hud: CanvasLayer):
+	map_view = ColorRect.new()
+	map_view.position = Vector2(1030,110)
+	map_view.size = Vector2(220,220)
+	map_view.color = Color(0.05,0.12,0.10,0.92)
+	map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(map_view)
+	for location in [[Vector2(0,-7),"EV"],[Vector2(0,20),"OKUL"],[Vector2(12,9),"PARK"]]:
+		var point = Label.new()
+		point.text = location[1]
+		point.position = Vector2(110,110)+location[0]*3.2-Vector2(15,10)
+		point.add_theme_font_size_override("font_size",15)
+		point.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		map_view.add_child(point)
+	map_player = ColorRect.new()
+	map_player.color = Color.CYAN
+	map_player.size = Vector2(12,12)
+	map_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_view.add_child(map_player)
+	map_target = ColorRect.new()
+	map_target.color = Color.GOLD
+	map_target.size = Vector2(10,10)
+	map_target.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_view.add_child(map_target)
 func _update_mission():
+	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
 	var target: Node3D = mother
 	var task = "Anneye yaklaş ve Konuş / Görev'e dokun."
 	if learned:
@@ -299,6 +328,9 @@ func _update_mission():
 				if target == null or hero.position.distance_to(coin.position) < hero.position.distance_to(target.position):
 					target = coin
 		task = "Altınları keşfet ve topla."
+	map_target.visible = target != null
+	if target != null:
+		map_target.position = Vector2(105,105)+Vector2(target.position.x,target.position.z)*3.2
 	if target == null:
 		mission_label.text = "MACERA TAMAMLANDI!\nMahalleyi özgürce keşfet."
 		mission_marker.visible = false
