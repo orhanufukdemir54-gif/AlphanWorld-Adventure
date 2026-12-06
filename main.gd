@@ -10,6 +10,7 @@ var profile_label: Label
 var family_visits := 0
 var family_dialog: AcceptDialog
 var world_rewards: Array[Node3D] = []
+var challenge_dialog: AcceptDialog
 var reward_dialog: AcceptDialog
 var reward_sound: AudioStreamPlayer
 var world_completed: Array[int] = []
@@ -737,7 +738,7 @@ func _physics_process(delta):
 		else:
 			mission_marker.visible = false
 			mission_label.text = world_tasks[world_index] + " • %d/6" % (6-world_rewards.size())
-	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog):
+	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog) or is_instance_valid(challenge_dialog):
 		return
 	if hero == null or cam == null:
 		return
@@ -808,10 +809,7 @@ func _physics_process(delta):
 			reward.queue_free()
 			if world_rewards.is_empty():
 				if not world_completed.has(world_index):
-					world_completed.append(world_index)
-					adventure_xp += 100
-					_save_progress()
-					_show_world_reward()
+					_open_world_challenge()
 				status.text = "Bir kayıp ışık bulundu! %d/8" % world_completed.size()
 				if world_completed.size() == 8:
 					status.text = "Tebrikler Alphan! Hayal Evreninin bütün ışıklarını buldun!"
@@ -1156,3 +1154,50 @@ func _decorate_world(index: int, tint: Color):
 			_part(world_zone,p+Vector3.UP*h*0.5,Vector3(1.8,h,1.8),tint.darkened(0.2))
 			for floor_index in range(int(h)):
 				_part(world_zone,p+Vector3(0,float(floor_index)+0.5,0.92),Vector3(1.1,0.35,0.05),Color.LIGHT_SKY_BLUE)
+
+func _open_world_challenge():
+	axis = Vector2.ZERO
+	finger = -1
+	camera_finger = -1
+	var questions = [
+		["", "", "", ""],
+		["Ağaçlar hangi gazı kullanarak besin üretir?", "Karbondioksit", "Helyum", "Ağaçlar fotosentez yapar."],
+		["Çölde suyu nasıl koruruz?", "Gerektiği kadar kullanarak", "Boşa akıtarak", "Su değerli bir kaynaktır."],
+		["Ay ışığını nereden alır?", "Güneş", "Kendi içinden", "Ay güneş ışığını yansıtır."],
+		["8 x 7 kaç eder?", "56", "54", "8 x 7 = 56"],
+		["Su donunca ne olur?", "Katılaşır", "Gaz olur", "Buz suyun katı halidir."],
+		["Kedi İngilizcede nedir?", "Cat", "Dog", "Cat = kedi."],
+		["Geri dönüşüm neden önemlidir?", "Kaynakları korur", "Atıkları artırır", "Geri dönüşüm doğayı korur."],
+		["Cesur kelimesinin zıt anlamı nedir?", "Korkak", "Yiğit", "Cesur ve korkak zıt anlamlıdır."]
+	]
+	var question = questions[world_index]
+	challenge_dialog = AcceptDialog.new()
+	challenge_dialog.title = "BİLGİ KAPISI"
+	challenge_dialog.dialog_text = question[0]
+	challenge_dialog.get_label().add_theme_font_size_override("font_size",32)
+	var first_correct = world_index % 2 == 0
+	challenge_dialog.ok_button_text = question[1] if first_correct else question[2]
+	challenge_dialog.get_ok_button().add_theme_font_size_override("font_size",28)
+	var other = challenge_dialog.add_button(question[2] if first_correct else question[1],true,"other")
+	other.add_theme_font_size_override("font_size",28)
+	add_child(challenge_dialog)
+	challenge_dialog.confirmed.connect(func(): _finish_challenge(first_correct,str(question[3])))
+	challenge_dialog.custom_action.connect(func(_action): _finish_challenge(not first_correct,str(question[3])))
+	challenge_dialog.canceled.connect(func(): _finish_challenge(false,str(question[3])))
+	challenge_dialog.popup_centered(Vector2i(900,350))
+
+func _finish_challenge(correct: bool, explanation: String):
+	if not is_instance_valid(challenge_dialog):
+		return
+	challenge_dialog.queue_free()
+	challenge_dialog = null
+	if correct:
+		if not world_completed.has(world_index):
+			world_completed.append(world_index)
+			adventure_xp += 100
+			_save_progress()
+		_play_reward_sound()
+		_show_world_reward()
+	else:
+		status.text = "İpucu: " + explanation
+		_open_world_challenge.call_deferred()
