@@ -41,7 +41,14 @@ func _ready():
 	sun.rotation_degrees = Vector3(-60,-30,0)
 	var env = WorldEnvironment.new()
 	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_mode = Environment.BG_SKY
+	var sky = Sky.new()
+	var sky_material = ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.19,0.43,0.72)
+	sky_material.sky_horizon_color = Color(0.82,0.88,0.94)
+	sky.sky_material = sky_material
+	env.environment.sky = sky
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment.background_color = Color.SKY_BLUE
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color.WHITE
@@ -54,7 +61,16 @@ func _ready():
 	floor_mesh.mesh = BoxMesh.new()
 	floor_mesh.mesh.size = Vector3(60,1,60)
 	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color.FOREST_GREEN
+	mat.albedo_color = Color(0.44,0.58,0.30)
+	var noise = FastNoiseLite.new()
+	noise.frequency = 0.035
+	var texture = NoiseTexture2D.new()
+	texture.width = 512
+	texture.height = 512
+	texture.noise = noise
+	texture.seamless = true
+	mat.albedo_texture = texture
+	mat.uv1_scale = Vector3(18,18,18)
 	floor_mesh.material_override = mat
 	floor_body.add_child(floor_mesh)
 	var shape = CollisionShape3D.new()
@@ -80,7 +96,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 19\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 20\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -136,6 +152,7 @@ func _ready():
 	_build_park()
 	_build_transport()
 	_detail_neighborhood()
+	_build_school()
 	var drive = Button.new()
 	drive.text = "Araç"
 	drive.position = Vector2(460,590)
@@ -145,7 +162,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_19 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_20 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_layer = CanvasLayer.new()
@@ -417,6 +434,27 @@ func _detail_neighborhood():
 		instances.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),Vector3(x,0.14,z)))
 	grass.multimesh = instances
 	add_child(grass)
+func _build_school():
+	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color(0.66,0.64,0.58))
+	_box(Vector3(0,2.2,20),Vector3(12,4.4,5),Color(0.86,0.76,0.57))
+	_box(Vector3(0,4.5,20),Vector3(12.6,0.4,5.6),Color(0.25,0.34,0.43))
+	for x in [-4.5,-2.2,2.2,4.5]:
+		for y in [1.5,3.3]:
+			_box(Vector3(x,y,17.45),Vector3(1.5,1.15,0.1),Color(0.12,0.23,0.34))
+			_box(Vector3(x,y,17.38),Vector3(0.07,1.15,0.05),Color.WHITE_SMOKE)
+	_box(Vector3(0,1.2,17.4),Vector3(1.8,2.4,0.15),Color(0.18,0.32,0.43))
+	_box(Vector3(0,2.65,16.8),Vector3(3.4,0.2,1.5),Color(0.25,0.34,0.43))
+	var sign = Label3D.new()
+	sign.text = "KEŞİF OKULU"
+	sign.font_size = 64
+	sign.pixel_size = 0.012
+	add_child(sign)
+	sign.position = Vector3(0,3.6,17.3)
+	sign.rotation_degrees.y = 180
+	for x in [-5.0,5.0]:
+		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color(0.52,0.35,0.22))
+		for i in range(5):
+			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color(0.19,0.46,0.21))
 func _build_park():
 	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
 	_box(Vector3(12,0.1,9),Vector3(6,0.15,6),Color.SANDY_BROWN)
