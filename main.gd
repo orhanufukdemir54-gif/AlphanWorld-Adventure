@@ -122,7 +122,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 30\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 31\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -193,7 +193,7 @@ func _ready():
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_30 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_31 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -248,7 +248,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 30"
+	version.text = "ANDROID • BUILD 31"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -837,6 +837,7 @@ func _travel_world(index: int):
 	_close_world_dialog()
 	world_rewards.clear()
 	world_index = index
+	_apply_world_atmosphere(index)
 	if is_instance_valid(world_zone):
 		world_zone.free()
 		world_zone = null
@@ -865,7 +866,16 @@ func _travel_world(index: int):
 	for i in range(18):
 		var at = Vector3(sin(i*2.4)*18,1,cos(i*2.4)*18)
 		_part(world_zone,at,Vector3(1.4,2,1.4),tint.lightened(0.3))
-		_rounded(world_zone,at+Vector3.UP*1.6,Vector3(2,2,2),tint)
+		if index == 1 or index == 8:
+			_part(world_zone,at,Vector3(0.55,3,0.55),Color.SADDLE_BROWN)
+			_rounded(world_zone,at+Vector3.UP*2.4,Vector3(3.2,3.8,3.2),tint)
+		elif index == 2:
+			for tier in range(4):
+				_part(world_zone,Vector3(at.x,0.4+tier*0.65,at.z),Vector3(4-tier*0.8,0.65,4-tier*0.8),tint.lightened(tier*0.08))
+		elif index == 3:
+			_rounded(world_zone,Vector3(at.x,0.3,at.z),Vector3(3,0.7,2.5),Color.DIM_GRAY)
+		else:
+			_rounded(world_zone,at+Vector3.UP*1.6,Vector3(2,2,2),tint)
 	var title = Label3D.new()
 	title.text = destinations[index]
 	title.font_size = 100
@@ -996,3 +1006,16 @@ func _open_story():
 	world_dialog.confirmed.connect(_close_world_dialog)
 	world_dialog.canceled.connect(_close_world_dialog)
 	world_dialog.popup_centered(Vector2i(650,620))
+
+func _apply_world_atmosphere(index: int):
+	var palettes = [Color.SKY_BLUE,Color(0.35,0.65,0.45),Color(0.95,0.65,0.32),Color(0.025,0.035,0.09),Color(0.55,0.35,0.8),Color(0.15,0.65,0.75),Color(0.35,0.65,0.95),Color(0.55,0.75,0.35),Color(0.85,0.45,0.65)]
+	var env = atmosphere.environment
+	if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+		var sky_material = env.sky.sky_material as ProceduralSkyMaterial
+		sky_material.sky_top_color = palettes[index]
+		sky_material.sky_horizon_color = palettes[index].lightened(0.3)
+		sky_material.ground_bottom_color = palettes[index].darkened(0.6)
+	env.fog_enabled = index == 1 or index == 8
+	env.fog_light_color = palettes[index]
+	env.fog_density = 0.012
+	daylight.light_color = Color(0.75,0.85,1.0) if index == 3 else Color.WHITE
