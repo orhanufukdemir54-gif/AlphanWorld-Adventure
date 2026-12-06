@@ -17,6 +17,12 @@ var hero: CharacterBody3D
 var cam: Camera3D
 var axis := Vector2.ZERO
 var finger := -1
+var camera_finger := -1
+var camera_yaw := 0.0
+var camera_distance := 8.0
+var stick_base: Panel
+var stick_knob: Panel
+var sprint := false
 var start := Vector2.ZERO
 var cat: Node3D
 var cat_animation: AnimationPlayer
@@ -109,7 +115,7 @@ func _ready():
 	var hud = CanvasLayer.new()
 	add_child(hud)
 	var label = Label.new()
-	label.text = "ALPHAN WORLD | BUILD 26\nHareket etmek için ekranda sürükle"
+	label.text = "ALPHAN WORLD | BUILD 27\nHareket etmek için ekranda sürükle"
 	label.position = Vector2(24,24)
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
@@ -174,10 +180,11 @@ func _ready():
 	hud.add_child(worlds_button)
 	worlds_button.pressed.connect(_choose_world)
 	_setup_adventure_hud(hud)
+	_setup_mobile_controls(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_26 nodes=",get_child_count())
+	print("WORLD_READY_BUILD_27 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
 	menu_open = true
@@ -232,7 +239,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 26"
+	version.text = "ANDROID • BUILD 27"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -644,14 +651,20 @@ func _unhandled_input(event):
 	if menu_open:
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and finger == -1:
+		if event.pressed and finger == -1 and event.position.x < get_viewport().get_visible_rect().size.x*0.48:
 			finger = event.index
 			start = event.position
+		elif event.pressed and camera_finger == -1:
+			camera_finger = event.index
 		elif not event.pressed and event.index == finger:
 			finger = -1
 			axis = Vector2.ZERO
+		elif not event.pressed and event.index == camera_finger:
+			camera_finger = -1
 	if event is InputEventScreenDrag and event.index == finger:
 		axis = ((event.position-start)/90.0).limit_length()
+	elif event is InputEventScreenDrag and event.index == camera_finger:
+		camera_yaw -= event.relative.x*0.008
 func _physics_process(delta):
 	if not menu_open and is_instance_valid(mission_label):
 		if world_index == 0:
@@ -664,9 +677,12 @@ func _physics_process(delta):
 	if hero == null or cam == null:
 		return
 	var movement = (axis + Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
-	var speed = 9.0 if driving else 5.0
-	hero.velocity.x = movement.x*speed
-	hero.velocity.z = movement.y*speed
+	var speed = 9.0 if driving or sprint else 5.0
+	movement = movement.rotated(-camera_yaw)
+	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
+	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
+	if is_instance_valid(stick_knob):
+		stick_knob.position = Vector2(48,48)+axis*45
 	if hero == null or cam == null:
 		return
 	hero.velocity.y -= (5.0 if world_index == 3 else 15.0)*delta
@@ -727,7 +743,7 @@ func _physics_process(delta):
 	if mother != null and father != null:
 		mother.position = Vector3(-3+sin(patrol_time*0.4)*0.7,1,-3)
 		father.position = Vector3(3,1,-3+sin(patrol_time*0.35)*0.7)
-	cam.position = cam.position.lerp(hero.position+Vector3(0,4,8),minf(delta*6,1))
+	cam.position = cam.position.lerp(hero.position+Vector3(0,4,camera_distance).rotated(Vector3.UP,camera_yaw),minf(delta*6,1))
 	cam.look_at(hero.position)
 
 func _choose_world():
@@ -812,3 +828,43 @@ func _travel_world(index: int):
 			collision.shape = BoxShape3D.new()
 			collision.shape.size = Vector3(2,0.5,2)
 			platform.add_child(collision)
+
+func _setup_mobile_controls(hud: CanvasLayer):
+	var root = Control.new()
+	hud.add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stick_base = Panel.new()
+	root.add_child(stick_base)
+	stick_base.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	stick_base.position += Vector2(24,-180)
+	stick_base.size = Vector2(150,150)
+	stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var base_style = StyleBoxFlat.new()
+	base_style.bg_color = Color(0.08,0.14,0.22,0.5)
+	base_style.set_corner_radius_all(75)
+	stick_base.add_theme_stylebox_override("panel",base_style)
+	stick_knob = Panel.new()
+	stick_base.add_child(stick_knob)
+	stick_knob.position = Vector2(48,48)
+	stick_knob.size = Vector2(54,54)
+	stick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var knob_style = StyleBoxFlat.new()
+	knob_style.bg_color = Color(0.6,0.85,1,0.8)
+	knob_style.set_corner_radius_all(27)
+	stick_knob.add_theme_stylebox_override("panel",knob_style)
+	var run_button = Button.new()
+	root.add_child(run_button)
+	run_button.text = "Koş"
+	run_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	run_button.position += Vector2(-110,-190)
+	run_button.size = Vector2(90,54)
+	run_button.button_down.connect(func(): sprint = true)
+	run_button.button_up.connect(func(): sprint = false)
+	var zoom = Button.new()
+	root.add_child(zoom)
+	zoom.text = "Kamera"
+	zoom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	zoom.position += Vector2(-110,-250)
+	zoom.size = Vector2(90,54)
+	zoom.pressed.connect(func(): camera_distance = 5.0 if camera_distance > 6.0 else 9.0)
