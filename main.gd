@@ -35,6 +35,7 @@ func _ready():
 	add_child(sun)
 	daylight = sun
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 45.0
 	sun.rotation_degrees = Vector3(-60,-30,0)
 	var env = WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -123,6 +124,7 @@ func _ready():
 	_build_home()
 	_build_park()
 	_build_transport()
+	_detail_neighborhood()
 	var drive = Button.new()
 	drive.text = "Araç"
 	drive.position = Vector2(460,590)
@@ -266,6 +268,46 @@ func _toggle_car():
 		hero.visible = false
 	else:
 		status.text = "Araca yaklaş ve tekrar dokun."
+func _detail_neighborhood():
+	for i in range(6):
+		var x = -8.0 if i % 2 == 0 else 8.0
+		var z = -12.0 + i*4.0
+		_box(Vector3(x,1.0,z+2.03),Vector3(0.85,2,0.09),Color.SADDLE_BROWN)
+		for offset in [-1.25,1.25]:
+			_box(Vector3(x+offset,1.8,z+2.06),Vector3(0.85,0.9,0.12),Color.WHITE_SMOKE)
+			_box(Vector3(x+offset,1.8,z+2.14),Vector3(0.68,0.72,0.04),Color.STEEL_BLUE)
+		var roof = MeshInstance3D.new()
+		var geometry = PrismMesh.new()
+		geometry.size = Vector3(4.6,1.5,4.6)
+		roof.mesh = geometry
+		var material = StandardMaterial3D.new()
+		material.albedo_color = Color(0.42,0.16,0.1)
+		material.roughness = 0.9
+		roof.material_override = material
+		add_child(roof)
+		roof.position = Vector3(x,3.9,z)
+	for i in range(8):
+		var z = -18.0+i*5
+		_box(Vector3(-2.7,1.5,z),Vector3(0.12,3,0.12),Color.DARK_SLATE_GRAY)
+		_box(Vector3(-2.7,3.05,z),Vector3(0.5,0.15,0.5),Color.LEMON_CHIFFON)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 14015
+	var grass = MultiMeshInstance3D.new()
+	var instances = MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	var blade = BoxMesh.new()
+	blade.size = Vector3(0.055,0.28,0.035)
+	var green = StandardMaterial3D.new()
+	green.albedo_color = Color(0.22,0.43,0.12)
+	blade.material = green
+	instances.mesh = blade
+	instances.instance_count = 600
+	for i in range(600):
+		var x = rng.randf_range(16,27) * (-1 if i%2==0 else 1)
+		var z = rng.randf_range(-27,27)
+		instances.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),Vector3(x,0.14,z)))
+	grass.multimesh = instances
+	add_child(grass)
 func _build_park():
 	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
 	_box(Vector3(12,0.1,9),Vector3(6,0.15,6),Color.SANDY_BROWN)
