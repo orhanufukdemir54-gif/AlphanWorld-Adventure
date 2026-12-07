@@ -699,26 +699,37 @@ func _detail_neighborhood():
 	grass.multimesh = instances
 	add_child(grass)
 func _build_school():
-	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color(0.66,0.64,0.58))
-	_box(Vector3(0,2.2,20),Vector3(12,4.4,5),Color(0.86,0.76,0.57))
-	_box(Vector3(0,4.5,20),Vector3(12.6,0.4,5.6),Color(0.25,0.34,0.43))
-	for x in [-4.5,-2.2,2.2,4.5]:
-		for y in [1.5,3.3]:
-			_box(Vector3(x,y,17.45),Vector3(1.5,1.15,0.1),Color(0.12,0.23,0.34))
-			_box(Vector3(x,y,17.38),Vector3(0.07,1.15,0.05),Color.WHITE_SMOKE)
-	_box(Vector3(0,1.2,17.4),Vector3(1.8,2.4,0.15),Color(0.18,0.32,0.43))
-	_box(Vector3(0,2.65,16.8),Vector3(3.4,0.2,1.5),Color(0.25,0.34,0.43))
-	var sign = Label3D.new()
-	sign.text = "KEŞİF OKULU"
+	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color("#b6b0a4"))
+	# Open-front classroom with walkable entrance instead of a solid building.
+	_box(Vector3(0,1.6,23),Vector3(12,3.2,0.25),Color("#e4d6b9"))
+	for x in [-6.0,6.0]:
+		_box(Vector3(x,1.6,20.3),Vector3(0.25,3.2,5.5),Color("#e4d6b9"))
+	for x in [-4.5,4.5]:
+		_box(Vector3(x,1.6,17.6),Vector3(3,3.2,0.25),Color("#e4d6b9"))
+		_room_prop(Vector3(x,1.9,17.44),Vector3(1.8,1.2,0.08),Color("#7596ac"))
+		_room_prop(Vector3(x,1.9,17.38),Vector3(0.06,1.2,0.04),Color.WHITE)
+	var floor := _room_prop(Vector3(0,0.12,20.3),Vector3(11.7,0.08,5.4),Color.WHITE)
+	floor.material_override = _home_surface("wood",Color("#c1a17d"))
+	_room_prop(Vector3(0,2.0,22.82),Vector3(3.5,1.25,0.08),Color("#285348"))
+	for x in [-3.8,-1.5,1.5,3.8]:
+		for z in [19.1,21.0]:
+			_room_prop(Vector3(x,0.78,z),Vector3(1.25,0.10,0.65),Color("#b68b59"))
+			for dx in [-0.48,0.48]:
+				_room_prop(Vector3(x+dx,0.42,z),Vector3(0.08,0.7,0.08),Color("#555d63"))
+			_room_prop(Vector3(x,0.43,z-0.6),Vector3(0.55,0.10,0.45),Color("#9e7951"))
+			_room_prop(Vector3(x,0.72,z-0.8),Vector3(0.55,0.55,0.08),Color("#9e7951"))
+	var sign := Label3D.new()
+	sign.text = "FATİH İLKOKULU"
 	sign.font_size = 64
 	sign.pixel_size = 0.012
 	add_child(sign)
-	sign.position = Vector3(0,3.6,17.3)
-	sign.rotation_degrees.y = 180
+	sign.position = Vector3(0,3.5,17.3)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	for x in [-5.0,5.0]:
-		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color(0.52,0.35,0.22))
+		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color("#89674b"))
 		for i in range(5):
-			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color(0.19,0.46,0.21))
+			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color("#38783e"))
+
 func _build_park():
 	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
 	_box(Vector3(12,0.1,9),Vector3(6,0.15,6),Color.SANDY_BROWN)
