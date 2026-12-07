@@ -240,6 +240,7 @@ func _ready():
 	_setup_adventure_music()
 	_upgrade_hud(hud)
 	_setup_return_navigation(hud)
+	_setup_premium_map(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -2257,3 +2258,42 @@ func _update_family_animation(delta: float):
 			if is_instance_valid(model):
 				var base: Vector3 = entry["base"]
 				model.position = model.position.lerp(base + Vector3.UP * sin(patrol_time*2.0)*0.012, minf(delta*5.0,1.0))
+
+func _setup_premium_map(hud: CanvasLayer):
+	var panel := PanelContainer.new()
+	panel.position = Vector2(1080,100)
+	panel.size = Vector2(172,172)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.045,0.085,0.12,0.86)
+	style.set_corner_radius_all(14)
+	style.set_border_width_all(1)
+	style.border_color = Color("#78939e")
+	panel.add_theme_stylebox_override("panel",style)
+	hud.add_child(panel)
+	var map := Control.new()
+	map.custom_minimum_size = Vector2(172,172)
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(map)
+	map.draw.connect(func():
+		var center := Vector2(86,86)
+		map.draw_rect(Rect2(70,12,32,148),Color("#4b5d65"))
+		for x in [49.0,123.0]:
+			map.draw_line(Vector2(x,12),Vector2(x,160),Color("#84928e"),4)
+		map.draw_rect(Rect2(70,56,32,20),Color("#d0ad79"))
+		map.draw_rect(Rect2(65,122,42,20),Color("#87b5a5"))
+		if is_instance_valid(hero):
+			var point := center + Vector2(hero.position.x,hero.position.z)*2.6
+			map.draw_circle(point,5,Color("#ffffff"))
+			var heading := Vector2(-sin(hero.rotation.y),-cos(hero.rotation.y))
+			map.draw_line(point,point+heading*11,Color("#ffffff"),2)
+	)
+	var refresh := Timer.new()
+	refresh.wait_time = 0.15
+	refresh.autostart = true
+	hud.add_child(refresh)
+	refresh.timeout.connect(func():
+		panel.visible = world_index == 0 and not menu_open
+		if panel.visible:
+			map.queue_redraw()
+	)
