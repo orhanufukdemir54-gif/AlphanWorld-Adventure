@@ -9,6 +9,8 @@ var power_time := 0.0
 var profile_label: Label
 var family_visits := 0
 var family_dialog: AcceptDialog
+var family_bubble: Label3D
+var family_bubble_time := 0.0
 var world_rewards: Array[Node3D] = []
 var challenge_dialog: AcceptDialog
 var reward_dialog: AcceptDialog
@@ -140,8 +142,10 @@ func _ready():
 	hud.add_child(label)
 	status = label
 	_build_landmarks()
-	mother = _npc("Anne", Vector3(-3,0,-3), Color.PINK)
-	father = _npc("Baba", Vector3(3,0,-3), Color.NAVY_BLUE)
+	mother = _npc("Anne", Vector3(-2,0,-7), Color.PINK)
+	father = _npc("Baba", Vector3(2,0,-7), Color.NAVY_BLUE)
+	mother.hide()
+	father.hide()
 	cat = Node3D.new()
 	add_child(cat)
 	cat.position = Vector3(1,0,1)
@@ -218,7 +222,7 @@ func _show_menu():
 	menu_layer.layer = 20
 	add_child(menu_layer)
 	var bg = ColorRect.new()
-	bg.color = Color(0.035,0.075,0.14,0.97)
+	bg.color = Color(0.035,0.075,0.14,0.72)
 	menu_layer.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center = CenterContainer.new()
@@ -229,13 +233,15 @@ func _show_menu():
 	column.add_theme_constant_override("separation",14)
 	center.add_child(column)
 	var heading = Label.new()
-	heading.text = "ALPHAN WORLD"
+	heading.text = "ALPHAN WORLD\nADVENTURE"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size",52)
 	heading.add_theme_color_override("font_color",Color(1,0.84,0.48))
 	column.add_child(heading)
+	heading.modulate.a = 0.0
+	create_tween().tween_property(heading,"modulate:a",1.0,0.8)
 	var subtitle = Label.new()
-	subtitle.text = "H A Y A L   E V R E N İ"
+	subtitle.text = "Evinden başlayan büyük macera"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size",24)
 	column.add_child(subtitle)
@@ -263,7 +269,7 @@ func _show_menu():
 		else:
 			button.pressed.connect(_menu_settings)
 	var version = Label.new()
-	version.text = "ANDROID • BUILD 31"
+	version.text = "HOME & FAMILY EDITION"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -376,7 +382,7 @@ func _setup_minimap(hud: CanvasLayer):
 func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
 	var target: Node3D = mother
-	var task = "Anneye yaklaş.\nKonuş / Görev’e dokun."
+	var task = "Eve dön.\nAilene seslenmek için Görev’e dokun."
 	if learned:
 		target = null
 		for coin in coins:
@@ -475,6 +481,9 @@ func _talk():
 		status.text = "Anne veya babana yaklaş. Altın: %d/8" % stars
 		return
 	var parent_name = "Anne" if hero.position.distance_to(mother.position) < hero.position.distance_to(father.position) else "Baba"
+	var speaker: Node3D = mother if parent_name == "Anne" else father
+	speaker.show()
+	_show_family_bubble(speaker,"Hoş geldin Alphan!")
 	family_dialog = AcceptDialog.new()
 	family_dialog.title = parent_name
 	family_dialog.dialog_text = "Hoş geldin Alphan! Bıdık ile yeni maceralar keşfetmeye hazır mısın?"
@@ -551,6 +560,7 @@ func _load_progress():
 		pet_energy = clampf(float(cfg.get_value("pet","energy",100)),0,100)
 		world_clock = fposmod(float(cfg.get_value("world","clock",8)),24)
 func _build_home():
+	_build_home_details()
 	_box(Vector3(0,0.08,-7),Vector3(8,0.15,6),Color.WHEAT)
 	_box(Vector3(0,1.5,-10),Vector3(8,3,0.25),Color.BISQUE)
 	_box(Vector3(-4,1.5,-7),Vector3(0.25,3,6),Color.BISQUE)
@@ -581,6 +591,7 @@ func _care_pet():
 	status.text += " • Arkadaşlık %d%%" % pet_bond
 	_save_progress()
 func _update_world(delta: float):
+	_update_family_presence(delta)
 	_update_forest_animals(delta)
 	world_clock = fmod(world_clock+delta/45.0,24.0)
 	var light = clampf(sin((world_clock-6.0)*PI/12.0),0.0,1.0)
@@ -875,6 +886,8 @@ func _travel_world(index: int):
 	world_rewards.clear()
 	forest_animals.clear()
 	world_index = index
+	mother.hide()
+	father.hide()
 	_apply_world_atmosphere(index)
 	if is_instance_valid(world_zone):
 		world_zone.free()
@@ -1435,3 +1448,49 @@ func _update_forest_animals(delta: float):
 				joint.rotation.x = sin(t*12.0+float(joint.get_meta("leg")%2)*PI)*0.5
 			elif joint.has_meta("wing"):
 				joint.rotation.z = sin(forest_clock*13.0)*float(joint.get_meta("wing"))*0.7
+
+func _build_home_details():
+	# Open-front dollhouse layout preserves camera visibility.
+	for x in [-2.5,2.5]:
+		_box(Vector3(x,1.85,-9.82),Vector3(1.5,1.2,0.08),Color(0.48,0.78,0.91))
+		for dx in [-0.78,0.78]:
+			_box(Vector3(x+dx,1.85,-9.72),Vector3(0.09,1.35,0.12),Color.WHITE)
+		for y in [1.2,2.5]:
+			_box(Vector3(x,y,-9.72),Vector3(1.65,0.09,0.12),Color.WHITE)
+	_box(Vector3(-2,0.8,-8.5),Vector3(2.2,0.7,0.3),Color(0.18,0.43,0.55))
+	_box(Vector3(2.6,0.25,-8.9),Vector3(1.6,0.5,1.7),Color(0.72,0.53,0.32))
+	_box(Vector3(2.6,0.56,-8.9),Vector3(1.5,0.18,1.6),Color(0.83,0.92,0.96))
+	_box(Vector3(2.6,0.7,-9.45),Vector3(1.0,0.15,0.42),Color.WHITE)
+	_box(Vector3(0,0.17,-6.5),Vector3(2.3,0.04,1.6),Color(0.75,0.35,0.24))
+	for i in range(7):
+		_box(Vector3(0,0.03,-3.5+float(i)*0.5),Vector3(1.5,0.06,0.42),Color(0.62,0.59,0.51))
+	for x in [-3.5,3.5]:
+		_box(Vector3(x,0.23,-4.5),Vector3(0.8,0.45,0.8),Color(0.55,0.27,0.16))
+		_rounded(self,Vector3(x,0.75,-4.5),Vector3(0.85,0.85,0.85),Color.FOREST_GREEN)
+
+func _show_family_bubble(speaker: Node3D, message: String):
+	if is_instance_valid(family_bubble):
+		family_bubble.queue_free()
+	family_bubble = Label3D.new()
+	speaker.add_child(family_bubble)
+	family_bubble.position = Vector3(0,2.0,0)
+	family_bubble.text = message
+	family_bubble.font_size = 64
+	family_bubble.pixel_size = 0.006
+	family_bubble.outline_size = 16
+	family_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	family_bubble.no_depth_test = true
+	family_bubble_time = 5.0
+
+func _update_family_presence(delta: float):
+	if world_index != 0:
+		mother.hide()
+		father.hide()
+		return
+	var near_home = hero.position.distance_to(Vector3(0,1,-7)) < 5.0
+	mother.visible = near_home
+	father.visible = near_home and (learned or family_visits > 0)
+	if family_bubble_time > 0:
+		family_bubble_time -= delta
+		if family_bubble_time <= 0 and is_instance_valid(family_bubble):
+			family_bubble.queue_free()
