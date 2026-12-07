@@ -68,6 +68,9 @@ var learned := false
 var lesson_index := 0
 var school_quiz: ConfirmationDialog
 var school_review := 0
+var school_feedback: AcceptDialog
+var school_attempts := 0
+var school_correct := 0
 var lessons := [
 	["Matematik", "24 taş gerekiyor. 6 taşlık kaç paket almalıyız?", "4 paket", "3 paket", "24 ÷ 6 = 4"],
 	["Fen", "Lambanın yanması için devre nasıl olmalı?", "Kapalı devre", "Açık devre", "Kapalı devrede akım dolaşır."],
@@ -318,6 +321,9 @@ func _show_menu():
 	column.add_child(version)
 func _new_adventure():
 	lesson_index = 0
+	school_review = 0
+	school_attempts = 0
+	school_correct = 0
 	learned = false
 	adventure_xp = 0
 	pet_bond = 0
@@ -588,7 +594,7 @@ func _family_action(action: StringName):
 	else:
 		status.text = "Aile görevi: Bıdık'a mama ver veya onunla oyna."
 func _open_lesson():
-	if is_instance_valid(school_quiz):
+	if is_instance_valid(school_quiz) or is_instance_valid(school_feedback):
 		return
 	var review := learned
 	var index := school_review % lessons.size() if review else lesson_index
@@ -597,11 +603,14 @@ func _open_lesson():
 	school_quiz = quiz
 	_apply_dialog_theme(quiz)
 	quiz.title = "%s • %s" % [lesson[0], "Tekrar" if review else "%d/%d" % [index + 1, lessons.size()]]
-	quiz.dialog_text = lesson[1]
+	quiz.dialog_text = "%s\n\nHer doğru cevap: %s" % [lesson[1], "Pekiştirme" if review else "+25 XP"]
 	var correct_first := (randi() % 2) == 0
 	quiz.ok_button_text = lesson[2] if correct_first else lesson[3]
 	quiz.cancel_button_text = "Kapat"
-	quiz.add_button(lesson[3] if correct_first else lesson[2], true, "other")
+	var alternative := quiz.add_button(lesson[3] if correct_first else lesson[2], true, "other")
+	alternative.custom_minimum_size = Vector2(180, 64)
+	_apply_premium_button(alternative, Color("#304778"))
+	_apply_premium_button(quiz.get_ok_button(), Color("#304778"))
 	add_child(quiz)
 	quiz.confirmed.connect(func(): _school_answer(correct_first, index, review, quiz))
 	quiz.custom_action.connect(func(_action): _school_answer(not correct_first, index, review, quiz))
@@ -613,6 +622,9 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 		return
 	quiz.queue_free()
 	var explanation := str(lessons[index][4])
+	school_attempts += 1
+	if correct:
+		school_correct += 1
 	if correct:
 		_play_reward_sound()
 		if review:
@@ -621,24 +633,35 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 			adventure_xp += 25
 			lesson_index += 1
 			learned = lesson_index >= lessons.size()
-			_save_progress()
 		status.text = "Doğru! " + explanation
 		if learned and not review:
 			status.text += " • Bilgi kahramanı!"
 	else:
 		status.text = "Tekrar dene! " + explanation
+	_save_progress()
 	var feedback := AcceptDialog.new()
+	school_feedback = feedback
 	_apply_dialog_theme(feedback)
 	feedback.title = "Harika!" if correct else "Bir ipucu"
-	feedback.dialog_text = status.text
-	feedback.ok_button_text = "Devam"
+	feedback.dialog_text = "%s\n\nTamamlanan ders: %d/%d" % [status.text, lesson_index, lessons.size()]
+	feedback.ok_button_text = "Sonraki soru" if correct else "Tekrar dene"
+	feedback.add_button("Okula dön", true, "exit")
 	add_child(feedback)
-	feedback.confirmed.connect(func(): feedback.queue_free())
+	feedback.confirmed.connect(func():
+		feedback.queue_free()
+		school_feedback = null
+		school_quiz = null
+		_open_lesson.call_deferred()
+	)
+	feedback.custom_action.connect(func(_action): feedback.queue_free())
 	feedback.canceled.connect(func(): feedback.queue_free())
 	feedback.popup_centered(Vector2i(620, 260))
 func _save_progress():
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
+	cfg.set_value("school","attempts",school_attempts)
+	cfg.set_value("school","correct",school_correct)
+	cfg.set_value("school","review",school_review)
 	cfg.set_value("progress","worlds",world_completed)
 	cfg.set_value("progress","xp",adventure_xp)
 	cfg.set_value("pet","bond",pet_bond)
@@ -651,6 +674,9 @@ func _load_progress():
 	var cfg = ConfigFile.new()
 	if cfg.load("user://alphan_progress.cfg") == OK:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
+		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
+		school_review = maxi(0, int(cfg.get_value("school","review",0)))
 		world_completed.assign(cfg.get_value("progress","worlds",[]))
 		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
@@ -796,6 +822,15 @@ func _build_school():
 	learning_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(learning_sign)
 	learning_sign.position = Vector3(0, 2.8, 20)
+	var teacher := _npc("Öğretmen", Vector3(2.8, 0, 22.0), Color("#526d99"))
+	teacher.rotation.y = PI
+	var board := Label3D.new()
+	board.text = "KEŞFET • ÖĞREN • BAŞAR"
+	board.font_size = 48
+	board.pixel_size = 0.006
+	board.position = Vector3(0, 2.05, 22.75)
+	board.rotation.y = PI
+	add_child(board)
 	sign.font_size = 64
 	sign.pixel_size = 0.012
 	add_child(sign)
