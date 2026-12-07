@@ -196,6 +196,7 @@ func _ready():
 	_build_home()
 	_apply_home_surface_upgrade()
 	_build_my_life_room()
+	_build_furniture_detail()
 	brick_workshop = preload("res://my_life/brick_workshop.gd").new()
 	add_child(brick_workshop)
 	var workshop_sign := Label3D.new()
@@ -1990,3 +1991,34 @@ func _apply_home_surface_upgrade():
 			mesh.material_override = parquet
 		elif dimensions.y >= 2.9 and (mesh.position.distance_to(Vector3(0, 1.5, -10)) < 0.05 or mesh.position.distance_to(Vector3(-4, 1.5, -7)) < 0.05 or mesh.position.distance_to(Vector3(4, 1.5, -7)) < 0.05):
 			mesh.material_override = plaster
+
+func _soft_furniture(at: Vector3, dimensions: Vector3, tint: Color):
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 24
+	mesh.rings = 12
+	node.mesh = mesh
+	node.scale = dimensions
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.roughness = 0.92
+	node.material_override = mat
+	add_child(node)
+	node.position = at
+
+func _build_furniture_detail():
+	# Keep the existing walkable floor and furniture collision.
+	_soft_furniture(Vector3(-2, 0.96, -8), Vector3(1.94, 0.25, 0.96), Color("#e8e1d5"))
+	_soft_furniture(Vector3(-2.65, 1.10, -8), Vector3(0.52, 0.20, 0.75), Color("#fff5e4"))
+	_room_prop(Vector3(-1.65, 1.04, -8), Vector3(1.15, 0.08, 0.94), Color("#648eaa"))
+	for i in range(8):
+		_room_prop(Vector3(-2.15 + i * 0.14, 1.09, -8), Vector3(0.025, 0.015, 0.9), Color("#a7c3d1"))
+	for x in [1.4, 2.6]:
+		for z in [-8.45, -7.55]:
+			_room_prop(Vector3(x, 0.33, z), Vector3(0.09, 0.48, 0.09), Color("#745238"))
+	for x in [-2.5, 2.5]:
+		for side in [-1, 1]:
+			for fold in range(5):
+				var px := float(x) + float(side) * (0.52 + fold * 0.065)
+				_room_prop(Vector3(px, 1.85, -9.39), Vector3(0.09, 1.45, 0.11 + 0.04 * (fold % 2)), Color("#e6d5b8"))
+		_room_prop(Vector3(x, 2.62, -9.39), Vector3(1.95, 0.055, 0.055), Color("#514337"))
