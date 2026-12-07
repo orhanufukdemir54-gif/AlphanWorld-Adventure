@@ -1,5 +1,8 @@
 config_version=5
 [application]
+config/icon="res://AlphanAdventure.png"
+boot_splash/image="res://AlphanAdventure.png"
+boot_splash/bg_color=Color(0.02,0.05,0.12,1)
 config/name="Alphan World Adventure"
 run/main_scene="res://main.tscn"
 [display]
