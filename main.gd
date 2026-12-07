@@ -194,6 +194,7 @@ func _ready():
 	world_info.add_theme_font_size_override("font_size",22)
 	hud.add_child(world_info)
 	_build_home()
+	_build_my_life_room()
 	brick_workshop = preload("res://my_life/brick_workshop.gd").new()
 	add_child(brick_workshop)
 	var workshop_sign := Label3D.new()
@@ -488,6 +489,9 @@ func _jump():
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if world_index == 0 and hero.position.distance_to(Vector3(-2.8, 0, -5.2)) < 1.8:
+		_open_room_preferences()
+		return
 	if world_index == 0 and hero.position.distance_to(Vector3(2, 0, -8)) < 2.0:
 		axis = Vector2.ZERO
 		brick_workshop.open()
@@ -1838,3 +1842,69 @@ func _signature_nested_controls(root: Node):
 		if child is Button and child.text == "Koş":
 			_round_adventure_button(child,Color("#67428d"))
 		_signature_nested_controls(child)
+
+var room_rug: MeshInstance3D
+const ROOM_SAVE = "user://my_life_room.json"
+var room_colors = [Color("#36a5ba"), Color("#e2a84f"), Color("#7965bb"), Color("#66a66d")]
+var room_color_index := 0
+
+func _room_prop(at: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	node.material_override = mat
+	add_child(node)
+	node.position = at
+	return node
+
+func _build_my_life_room():
+	room_rug = _room_prop(Vector3(2.0, 0.19, -5.6), Vector3(2.3, 0.035, 1.65), room_colors[0])
+	_room_prop(Vector3(-3.55, 0.85, -5.2), Vector3(0.55, 1.5, 1.25), Color("#e3bd86"))
+	for y in [0.35, 0.85, 1.35]:
+		_room_prop(Vector3(-3.23, y, -5.2), Vector3(0.08, 0.08, 1.15), Color("#775034"))
+		for i in range(4):
+			_room_prop(Vector3(-3.2, y + 0.16, -5.62 + i * 0.25), Vector3(0.22, 0.24, 0.18), room_colors[i])
+	_room_prop(Vector3(3.45, 0.25, -5.0), Vector3(0.8, 0.18, 0.8), Color("#8799b1"))
+	_room_prop(Vector3(3.45, 0.37, -5.0), Vector3(0.65, 0.12, 0.65), Color("#d8e4ed"))
+	_room_prop(Vector3(2, 0.78, -8), Vector3(1.35, 0.08, 1.05), Color("#367e55"))
+	for i in range(6):
+		_room_prop(Vector3(1.5 + (i % 3) * 0.3, 0.92, -8.25 + (i / 3) * 0.3), Vector3(0.26, 0.2, 0.26), room_colors[i % 4])
+	var sign := Label3D.new()
+	sign.text = "Odamı düzenle"
+	sign.font_size = 40
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(sign)
+	sign.position = Vector3(-3.2, 1.9, -5.2)
+	if FileAccess.file_exists(ROOM_SAVE):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(ROOM_SAVE))
+		if data is Dictionary:
+			room_color_index = clampi(int(data.get("rug", 0)), 0, 3)
+	_apply_room_color()
+
+func _apply_room_color():
+	var mat := room_rug.material_override as StandardMaterial3D
+	mat.albedo_color = room_colors[room_color_index]
+
+func _open_room_preferences():
+	var dialog := AcceptDialog.new()
+	dialog.title = "Alphan'ın odası"
+	dialog.dialog_text = "Halının rengini seç ve odanı kişiselleştir."
+	dialog.ok_button_text = "Kapat"
+	_apply_dialog_theme(dialog)
+	for i in range(4):
+		dialog.add_button(["Turkuaz", "Altın", "Mor", "Yeşil"][i], true, str(i))
+	add_child(dialog)
+	dialog.custom_action.connect(func(action: StringName):
+		room_color_index = clampi(int(String(action)), 0, 3)
+		_apply_room_color()
+		var file := FileAccess.open(ROOM_SAVE, FileAccess.WRITE)
+		if file != null:
+			file.store_string(JSON.stringify({"rug": room_color_index}))
+			file.close()
+	)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(620, 240))
