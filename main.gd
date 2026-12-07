@@ -259,7 +259,7 @@ func _show_menu():
 		var button = Button.new()
 		button.text = title
 		button.custom_minimum_size.y = 64
-		button.add_theme_font_size_override("font_size",20)
+		button.add_theme_font_size_override("font_size",23)
 		var style = StyleBoxFlat.new()
 		style.bg_color = Color(0.10,0.19,0.30)
 		style.set_corner_radius_all(12)
@@ -1231,13 +1231,13 @@ func _upgrade_hud(hud: CanvasLayer):
 		if child is Button:
 			match child.text:
 				"Dünyalar":
-					_place_hud_button(child,Vector2(920,18),Vector2(155,64),"Harita")
+					_place_hud_button(child,Vector2(1160,100),Vector2(96,96),"Harita")
 				"Çanta":
-					_place_hud_button(child,Vector2(1085,18),Vector2(175,64),"Çanta")
+					_place_hud_button(child,Vector2(1160,204),Vector2(96,96),"Çanta")
 				"Ana Menü":
-					_place_hud_button(child,Vector2(1085,92),Vector2(175,58),"Menü")
+					_place_hud_button(child,Vector2(1180,12),Vector2(76,76),"Menü")
 				"Görevler":
-					_place_hud_button(child,Vector2(920,92),Vector2(155,58),"Görevler")
+					_place_hud_button(child,Vector2(1160,308),Vector2(96,96),"Görevler")
 				"Işık gücü":
 					_place_hud_button(child,Vector2(270,630),Vector2(150,70),"Güç")
 				"Araç":
@@ -1250,10 +1250,10 @@ func _upgrade_hud(hud: CanvasLayer):
 					_place_hud_button(child,Vector2(1130,590),Vector2(130,110),"Zıpla")
 					var round_skin = _game_panel(Color("#142b40"),Color("#ffd05a"))
 					round_skin.set_corner_radius_all(48)
-					_apply_premium_button(child,Color("#176d9b"))
+					_round_adventure_button(child,Color("#176d9b"))
 	if is_instance_valid(map_view):
-		map_view.position = Vector2(1095,165)
-		map_view.scale = Vector2(0.75,0.75)
+		map_view.position = Vector2(980,100)
+		map_view.scale = Vector2(0.55,0.55)
 	if is_instance_valid(stick_base):
 		var ring = _game_panel(Color(0.06,0.13,0.20,0.55),Color(0.9,0.75,0.35,0.8))
 		ring.set_corner_radius_all(75)
@@ -1272,6 +1272,8 @@ func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption
 		base = Color("#67538b")
 	_apply_premium_button(button,base)
 	button.size = dimensions
+	if caption in ["Harita","Çanta","Menü","Görevler","Zıpla"]:
+		_round_adventure_button(button,base)
 	if caption in ["Harita","Çanta","Menü","Görevler","Güç","Araç","Bıdık","Konuş"]:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -1788,3 +1790,23 @@ func _build_cottage_finish():
 			_rounded(self,Vector3(x,0.37,z),Vector3(0.19,0.18,0.19),Color("#e9b747") if i%2==0 else Color("#dc7291"))
 	for x in [-1.05,1.05]:
 		_box(Vector3(x,0.08,-4.0),Vector3(0.18,0.15,2.5),Color("#91816d"))
+
+func _round_adventure_button(button: Button, base: Color):
+	for state in ["normal","hover","pressed"]:
+		var tint = base.lightened(0.22) if state == "hover" else base
+		if state == "pressed":
+			tint = base.darkened(0.28)
+		var art = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><defs><radialGradient id="b" cx="35%" cy="22%" r="85%"><stop stop-color="#'+tint.lightened(0.55).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.65).to_html(false)+'"/></radialGradient><linearGradient id="gold" x2="0%" y2="100%"><stop stop-color="#fff5bd"/><stop offset=".5" stop-color="#c38a35"/><stop offset="1" stop-color="#ffe09a"/></linearGradient></defs><circle cx="64" cy="68" r="58" fill="#11182b" opacity=".8"/><circle cx="64" cy="62" r="57" fill="url(#gold)"/><circle cx="64" cy="62" r="51" fill="url(#b)" stroke="#fff4cf" stroke-width="1.5"/><path d="M23 40Q64 1 105 40" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/></svg>'
+		var img = Image.new()
+		if img.load_svg_from_string(art) == OK:
+			var skin = StyleBoxTexture.new()
+			skin.texture = ImageTexture.create_from_image(img)
+			for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+				skin.set_content_margin(side,10.0)
+			button.add_theme_stylebox_override(state,skin)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.add_theme_constant_override("icon_max_width",42)
+	button.add_theme_font_size_override("font_size",20)
+	button.add_theme_color_override("font_outline_color",Color("#101522"))
+	button.add_theme_constant_override("outline_size",3)
