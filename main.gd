@@ -1250,7 +1250,7 @@ func _upgrade_hud(hud: CanvasLayer):
 					_place_hud_button(child,Vector2(1130,590),Vector2(130,110),"Zıpla")
 					var round_skin = _game_panel(Color("#142b40"),Color("#ffd05a"))
 					round_skin.set_corner_radius_all(48)
-					child.add_theme_stylebox_override("normal",round_skin)
+					_apply_premium_button(child,Color("#176d9b"))
 	if is_instance_valid(map_view):
 		map_view.position = Vector2(1095,165)
 		map_view.scale = Vector2(0.75,0.75)
@@ -1261,20 +1261,34 @@ func _upgrade_hud(hud: CanvasLayer):
 
 func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption: String):
 	button.position = at
-	button.size = dimensions
 	button.text = caption
 	button.add_theme_font_size_override("font_size",23)
-	var edge = Color("#e8b84b")
-	var base = Color("#26345c")
+	var base = Color("#343c72")
 	if caption == "Zıpla" or caption == "Harita":
-		base = Color("#075c87")
+		base = Color("#176d9b")
 	elif caption == "Güç":
-		base = Color("#65419a")
-	var normal = _game_panel(base,edge)
-	normal.set_corner_radius_all(24)
-	button.add_theme_stylebox_override("normal",normal)
-	button.add_theme_stylebox_override("hover",_game_panel(base.lightened(0.18),Color("#fff0b0")))
-	button.add_theme_stylebox_override("pressed",_game_panel(base.darkened(0.25),Color("#fff0b0")))
+		base = Color("#7950ad")
+	_apply_premium_button(button,base)
+	button.size = dimensions
+
+func _apply_premium_button(button: Button, base: Color):
+	for state in ["normal","hover","pressed","disabled"]:
+		var tint = base
+		if state == "hover":
+			tint = base.lightened(0.15)
+		elif state == "pressed":
+			tint = base.darkened(0.25)
+		elif state == "disabled":
+			tint = base.darkened(0.5)
+		var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#'+tint.lightened(0.28).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.4).to_html(false)+'"/></linearGradient></defs><rect x="3" y="7" width="186" height="86" rx="24" fill="#10192e"/><rect x="3" y="2" width="186" height="84" rx="24" fill="url(#g)" stroke="#b98335" stroke-width="4"/><rect x="8" y="7" width="176" height="74" rx="19" fill="none" stroke="#ffe3a0" stroke-width="2"/><path d="M25 12H167" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></svg>'
+		var img = Image.new()
+		if img.load_svg_from_string(svg) == OK:
+			var style = StyleBoxTexture.new()
+			style.texture = ImageTexture.create_from_image(img)
+			for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+				style.set_texture_margin(side,28.0)
+				style.set_content_margin(side,8.0)
+			button.add_theme_stylebox_override(state,style)
 	button.add_theme_color_override("font_outline_color",Color("#10172c"))
 	button.add_theme_constant_override("outline_size",3)
 
@@ -1317,6 +1331,7 @@ func _style_game_controls(root: Node):
 			child.add_theme_stylebox_override("pressed",_game_panel(Color("#16865c"),Color("#8de9bb")))
 			child.add_theme_stylebox_override("hover",_game_panel(Color("#24546b"),Color("#a6e1f0")))
 			child.add_theme_color_override("font_color",Color.WHITE)
+			_apply_premium_button(child,Color("#343c72"))
 			var glyph = ""
 			match child.text:
 				"Ana Menü": glyph = '<path d="M5 7H27M5 16H27M5 25H27" stroke="#fff0b0" stroke-width="4" stroke-linecap="round"/>'
