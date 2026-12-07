@@ -38,6 +38,10 @@ var start := Vector2.ZERO
 var cat: Node3D
 var hero_animation: AnimationPlayer
 var hero_model: Node3D
+var hero_rig: Skeleton3D
+var gait_bones: Dictionary = {}
+var gait_rest: Dictionary = {}
+var gait_phase := 0.0
 var cat_animation: AnimationPlayer
 var mother: Node3D
 var father: Node3D
@@ -428,6 +432,7 @@ func _person(parent: Node3D, tint: Color):
 					model.rotation.y = PI
 					hero_model = model
 					hero_animation = model.find_child("AnimationPlayer",true,false) as AnimationPlayer
+					_bind_gait(model)
 					print("ALPHAN_MODEL_READY")
 				return
 	_person_placeholder(parent,tint)
@@ -1079,12 +1084,78 @@ func _update_hero_animation(amount: float, speed: float, delta: float):
 					hero_animation.play(clip,0.18)
 				hero_model.position.y = -0.9
 				return
-	hero_model.position.y = lerpf(hero_model.position.y,-0.9 + (absf(sin(walk_time))*0.07 if amount > 0.1 else 0.0),minf(delta*12,1.0))
+	if is_instance_valid(hero_animation):
+		hero_animation.stop()
+	hero_model.position.y = -0.9
+	_pose_gait(amount, speed, delta)
+
+func _bind_gait(model: Node3D):
+	for node in model.find_children("*", "Skeleton3D", true, false):
+		hero_rig = node as Skeleton3D
+		break
+	if not is_instance_valid(hero_rig):
+		push_warning("ALPHAN: model has no skeleton; skeletal animation unavailable")
+		return
+	for i in range(hero_rig.get_bone_count()):
+		var n = hero_rig.get_bone_name(i).to_lower().replace("_","").replace(".","").replace("-","")
+		var side = ""
+		if "left" in n or n.ends_with("l"):
+			side = "l"
+		elif "right" in n or n.ends_with("r"):
+			side = "r"
+		if side.is_empty():
+			continue
+		var part = ""
+		if "forearm" in n or "lowerarm" in n or "elbow" in n:
+			part = "elbow"
+		elif "upperarm" in n or "arm" in n:
+			part = "arm"
+		elif "upleg" in n or "upperleg" in n or "thigh" in n:
+			part = "hip"
+		elif "lowerleg" in n or "shin" in n or "calf" in n or "leg" in n:
+			part = "knee"
+		if not part.is_empty():
+			gait_bones[part+side] = i
+			gait_rest[i] = hero_rig.get_bone_pose_rotation(i)
+	print("ALPHAN_GAIT_BONES ", gait_bones)
+
+func _pose_gait(amount: float, speed: float, delta: float):
+	if not is_instance_valid(hero_rig):
+		return
+	var moving = amount > 0.1
+	gait_phase += delta * (10.0 if speed > 6.0 else 6.5)
+	for key in gait_bones:
+		var i: int = gait_bones[key]
+		var phase = gait_phase + (PI if key.ends_with("r") else 0.0)
+		var angle := 0.0
+		if not hero.is_on_floor():
+			angle = -0.65 if key.begins_with("hip") else 0.55
+		elif moving:
+			if key.begins_with("hip"):
+				angle = sin(phase)*0.65
+			elif key.begins_with("knee"):
+				angle = maxf(0.0,-sin(phase))*0.85
+			elif key.begins_with("arm"):
+				angle = -sin(phase)*0.55
+			else:
+				angle = -0.2-maxf(0.0,sin(phase))*0.35
+		var rest: Quaternion = gait_rest[i]
+		var target = rest * Quaternion(Vector3.RIGHT,angle)
+		hero_rig.set_bone_pose_rotation(i,hero_rig.get_bone_pose_rotation(i).slerp(target,minf(delta*15.0,1.0)))
 
 func _upgrade_hud(hud: CanvasLayer):
 	for child in hud.get_children():
 		if child is Button:
-			child.add_theme_font_size_override("font_size",32)
+			child.add_theme_font_size_override("font_size",26)
+			var skin = StyleBoxFlat.new()
+			skin.bg_color = Color(0.055,0.14,0.24,0.94)
+			skin.set_corner_radius_all(18)
+			skin.set_border_width_all(2)
+			skin.border_color = Color(0.28,0.67,0.86)
+			child.add_theme_stylebox_override("normal",skin)
+			var pressed = skin.duplicate() as StyleBoxFlat
+			pressed.bg_color = Color(0.12,0.43,0.58)
+			child.add_theme_stylebox_override("pressed",pressed)
 		elif child is Label:
 			child.add_theme_font_size_override("font_size",30)
 			child.add_theme_color_override("font_outline_color",Color.BLACK)
