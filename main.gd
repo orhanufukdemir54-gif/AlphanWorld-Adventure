@@ -777,7 +777,7 @@ func _physics_process(delta):
 		else:
 			mission_marker.visible = false
 			var total = 3 if world_index == 1 else 6
-			mission_label.text = ("SEVİYE 1 • Işıkları topla" if world_index == 1 else world_tasks[world_index]) + " • %d/%d" % [total-world_rewards.size(),total]
+			mission_label.text = ("GÖREVLER\nIşıkları topla" if world_index == 1 else world_tasks[world_index]) + " • %d/%d" % [total-world_rewards.size(),total]
 	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog) or is_instance_valid(challenge_dialog):
 		return
 	if hero == null or cam == null:
@@ -1190,29 +1190,61 @@ func _pose_gait(amount: float, speed: float, delta: float):
 
 func _upgrade_hud(hud: CanvasLayer):
 	_style_game_controls(hud)
-	_hud_card(status,Vector2(20,18),Vector2(600,54),26,Color("#f5f7ff"))
-	_hud_card(world_info,Vector2(20,80),Vector2(420,48),24,Color("#ffd36b"))
-	_hud_card(profile_label,Vector2(20,136),Vector2(420,48),24,Color("#7debb5"))
+	_hud_card(profile_label,Vector2(18,18),Vector2(310,50),25,Color("#fff0b0"))
+	_hud_card(status,Vector2(340,18),Vector2(460,54),24,Color.WHITE)
+	_hud_card(world_info,Vector2(18,116),Vector2(310,72),21,Color("#e2efff"))
 	status.text = "Alphan ve Bıdık"
+	var xp = ProgressBar.new()
+	hud.add_child(xp)
+	xp.position = Vector2(18,76)
+	xp.size = Vector2(310,30)
+	xp.max_value = 100
+	xp.show_percentage = false
+	xp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xp.add_theme_stylebox_override("background",_game_panel(Color("#142b40"),Color("#d9a83e")))
+	xp.add_theme_stylebox_override("fill",_game_panel(Color("#30bc65"),Color("#85ef9d")))
+	var xp_timer = Timer.new()
+	xp_timer.wait_time = 0.15
+	xp_timer.autostart = true
+	xp.add_child(xp_timer)
+	xp_timer.timeout.connect(func(): xp.value = adventure_xp % 100)
 	var mission_panel = mission_label.get_parent() as PanelContainer
-	mission_panel.position = Vector2(20,192)
-	mission_panel.custom_minimum_size = Vector2(420,90)
-	mission_panel.add_theme_stylebox_override("panel",_game_panel(Color("#17394a"),Color("#e8b84b")))
-	mission_label.add_theme_font_size_override("font_size",27)
+	mission_panel.position = Vector2(18,200)
+	mission_panel.custom_minimum_size = Vector2(340,110)
+	mission_panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40"),Color("#ffd05a")))
+	mission_label.add_theme_font_size_override("font_size",26)
 	mission_label.add_theme_color_override("font_color",Color("#fff0c2"))
 	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_label.custom_minimum_size.x = 390
+	mission_label.custom_minimum_size.x = 310
 	for child in hud.get_children():
-		if child is Button and child.text == "Işık gücü":
-			child.text = "Güç"
-		if child is Button and child.text == "Konuş / Görev":
-			child.text = "Görev"
+		if child is Button:
+			match child.text:
+				"Dünyalar":
+					child.position = Vector2(820,18)
+					child.size = Vector2(190,64)
+					child.text = "Harita"
+				"Çanta":
+					child.position = Vector2(1020,18)
+					child.size = Vector2(140,64)
+				"Işık gücü":
+					child.text = "Güç"
+				"Konuş / Görev":
+					child.text = "Görev"
+				"Zıpla":
+					child.size = Vector2(110,100)
+					child.position = Vector2(1150,590)
+					var round_skin = _game_panel(Color("#142b40"),Color("#ffd05a"))
+					round_skin.set_corner_radius_all(48)
+					child.add_theme_stylebox_override("normal",round_skin)
+	if is_instance_valid(map_view):
+		map_view.position = Vector2(1080,100)
+		map_view.scale = Vector2(0.75,0.75)
 
 func _game_panel(tint: Color, edge: Color) -> StyleBoxFlat:
 	var skin = StyleBoxFlat.new()
 	skin.bg_color = tint
 	skin.border_color = edge
-	skin.set_border_width_all(2)
+	skin.set_border_width_all(3)
 	skin.set_corner_radius_all(16)
 	skin.content_margin_left = 14
 	skin.content_margin_right = 14
@@ -1227,7 +1259,7 @@ func _hud_card(item: Label, at: Vector2, dimensions: Vector2, font_size: int, ti
 	host.add_child(panel)
 	panel.position = at
 	panel.custom_minimum_size = dimensions
-	panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40ed"),Color("#47748d")))
+	panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40ed"),Color("#e8b84b")))
 	item.reparent(panel,false)
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	item.add_theme_font_size_override("font_size",font_size)
@@ -1240,7 +1272,7 @@ func _style_game_controls(root: Node):
 	for child in root.get_children():
 		if child is Button:
 			child.add_theme_font_size_override("font_size",25)
-			child.add_theme_stylebox_override("normal",_game_panel(Color("#17394a"),Color("#64a9bd")))
+			child.add_theme_stylebox_override("normal",_game_panel(Color("#17394a"),Color("#e8b84b")))
 			child.add_theme_stylebox_override("pressed",_game_panel(Color("#16865c"),Color("#8de9bb")))
 			child.add_theme_stylebox_override("hover",_game_panel(Color("#24546b"),Color("#a6e1f0")))
 			child.add_theme_color_override("font_color",Color.WHITE)
