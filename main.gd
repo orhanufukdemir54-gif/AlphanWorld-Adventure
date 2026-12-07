@@ -570,8 +570,8 @@ func _load_progress():
 		world_clock = fposmod(float(cfg.get_value("world","clock",8)),24)
 func _build_home():
 	_build_home_details()
-	_box(Vector3(0,0.08,-7),Vector3(8,0.15,6),Color.WHEAT)
-	_box(Vector3(0,1.5,-10),Vector3(8,3,0.25),Color.BISQUE)
+	_box(Vector3(0,0.08,-7),Vector3(8,0.15,6),Color("#a98259"))
+	_box(Vector3(0,1.5,-10),Vector3(8,3,0.25),Color("#d7b68d"))
 	_box(Vector3(-4,1.5,-7),Vector3(0.25,3,6),Color.BISQUE)
 	_box(Vector3(4,1.5,-7),Vector3(0.25,3,6),Color.BISQUE)
 	_box(Vector3(-2,0.45,-8),Vector3(2,0.9,1),Color.CORNFLOWER_BLUE)
@@ -1597,6 +1597,7 @@ func _update_forest_animals(delta: float):
 				joint.rotation.z = sin(forest_clock*13.0)*float(joint.get_meta("wing"))*0.7
 
 func _build_home_details():
+	_build_cottage_finish()
 	# Open-front dollhouse layout preserves camera visibility.
 	for x in [-2.5,2.5]:
 		_box(Vector3(x,1.85,-9.82),Vector3(1.5,1.2,0.08),Color(0.48,0.78,0.91))
@@ -1729,3 +1730,32 @@ func _apply_dialog_theme(dialog: Window):
 	if dialog is AcceptDialog:
 		dialog.ok_button_text = "Tamam"
 		dialog.get_ok_button().custom_minimum_size = Vector2(160,52)
+
+func _build_cottage_finish():
+	# Timber framing and stone plinth, kept outside the walkable interior.
+	for x in [-4.05,4.05]:
+		for z in [-9.8,-7.0,-4.15]:
+			_box(Vector3(x,1.5,z),Vector3(0.22,3.1,0.24),Color("#65432c"))
+		for y in [0.35,2.85]:
+			_box(Vector3(x,y,-7),Vector3(0.28,0.22,5.9),Color("#805638"))
+	for x in [-3.8,0.0,3.8]:
+		_box(Vector3(x,1.5,-9.76),Vector3(0.18,3.0,0.18),Color("#805638"))
+	for i in range(12):
+		var x = -3.85+float(i)*0.7
+		_box(Vector3(x,0.23,-9.7),Vector3(0.65,0.35,0.24),Color("#8c8475"))
+	for x in [-2.5,2.5]:
+		_box(Vector3(x,1.18,-9.48),Vector3(1.8,0.13,0.42),Color("#765035"))
+		_box(Vector3(x,1.85,-9.6),Vector3(0.07,1.25,0.13),Color("#805638"))
+		_box(Vector3(x,1.85,-9.6),Vector3(1.55,0.07,0.13),Color("#805638"))
+	for side in [-1,1]:
+		for i in range(8):
+			var z = -3.8+float(i)*0.55
+			_box(Vector3(float(side)*2.8,0.22,z),Vector3(0.16,0.45,0.16),Color("#a17b50"))
+		_box(Vector3(float(side)*2.8,0.34,-1.9),Vector3(0.1,0.11,4.0),Color("#805638"))
+		for i in range(7):
+			var z = -3.6+float(i)*0.48
+			var x = float(side)*(3.2+0.16*sin(float(i)))
+			_rounded(self,Vector3(x,0.16,z),Vector3(0.4,0.32,0.4),Color("#427d40"))
+			_rounded(self,Vector3(x,0.37,z),Vector3(0.19,0.18,0.19),Color("#e9b747") if i%2==0 else Color("#dc7291"))
+	for x in [-1.05,1.05]:
+		_box(Vector3(x,0.08,-4.0),Vector3(0.18,0.15,2.5),Color("#91816d"))
