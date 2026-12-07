@@ -197,6 +197,7 @@ func _ready():
 	_apply_home_surface_upgrade()
 	_build_my_life_room()
 	_build_furniture_detail()
+	_build_home_living_annex()
 	brick_workshop = preload("res://my_life/brick_workshop.gd").new()
 	add_child(brick_workshop)
 	var workshop_sign := Label3D.new()
@@ -2022,3 +2023,30 @@ func _build_furniture_detail():
 				var px := float(x) + float(side) * (0.52 + fold * 0.065)
 				_room_prop(Vector3(px, 1.85, -9.39), Vector3(0.09, 1.45, 0.11 + 0.04 * (fold % 2)), Color("#e6d5b8"))
 		_room_prop(Vector3(x, 2.62, -9.39), Vector3(1.95, 0.055, 0.055), Color("#514337"))
+
+func _build_home_living_annex():
+	# Open-front rooms adjoining the existing entrance, with a clear central aisle.
+	var floor_mat := _home_surface("wood", Color("#b99774"))
+	var floor := _room_prop(Vector3(0, 0.09, -2.1), Vector3(7.8, 0.12, 3.6), Color.WHITE)
+	floor.material_override = floor_mat
+	_box(Vector3(-3.95, 1.45, -2.1), Vector3(0.16, 2.9, 3.6), Color("#e5d8c8"))
+	_box(Vector3(3.95, 1.45, -2.1), Vector3(0.16, 2.9, 3.6), Color("#e5d8c8"))
+	# Living room sofa, separate cushions and low coffee table.
+	_box(Vector3(-3.15, 0.36, -2.2), Vector3(1.05, 0.58, 2.3), Color("#6d8585"))
+	_box(Vector3(-3.62, 0.95, -2.2), Vector3(0.23, 0.85, 2.3), Color("#6d8585"))
+	for z in [-2.85, -2.2, -1.55]:
+		_soft_furniture(Vector3(-3.05, 0.7, z), Vector3(0.85, 0.22, 0.65), Color("#a5b9b3"))
+	_room_prop(Vector3(-1.85, 0.38, -2.2), Vector3(0.7, 0.10, 1.2), Color("#a47b55"))
+	for z in [-2.65, -1.75]:
+		_room_prop(Vector3(-1.85, 0.2, z), Vector3(0.1, 0.35, 0.1), Color("#795a40"))
+	# Kitchen counter, sink, hob and refrigerator.
+	_box(Vector3(3.4, 0.48, -2.5), Vector3(0.9, 0.9, 2.4), Color("#d9d2c3"))
+	_room_prop(Vector3(3.4, 0.96, -2.5), Vector3(0.98, 0.08, 2.45), Color("#555b60"))
+	for z in [-3.25, -2.5, -1.75]:
+		_room_prop(Vector3(2.93, 0.55, z), Vector3(0.035, 0.62, 0.69), Color("#f0e8db"))
+		_room_prop(Vector3(2.88, 0.75, z), Vector3(0.06, 0.035, 0.25), Color("#555b60"))
+	_room_prop(Vector3(3.4, 1.02, -3.2), Vector3(0.55, 0.035, 0.55), Color("#b7c4c8"))
+	for z in [-2.4, -2.05]:
+		_room_prop(Vector3(3.4, 1.02, z), Vector3(0.35, 0.035, 0.28), Color("#25282b"))
+	_box(Vector3(3.45, 0.9, -0.75), Vector3(0.8, 1.8, 0.7), Color("#e7ebed"))
+	_room_prop(Vector3(3.01, 1.12, -0.75), Vector3(0.055, 0.45, 0.06), Color("#68757b"))
