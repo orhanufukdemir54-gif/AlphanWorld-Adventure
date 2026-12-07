@@ -297,6 +297,7 @@ func _close_menu():
 	menu_layer.queue_free()
 func _menu_settings():
 	var dialog = AcceptDialog.new()
+	_apply_dialog_theme(dialog)
 	dialog.title = "Oyun ayarları"
 	var toggle = CheckButton.new()
 	toggle.text = "Dinamik gölgeler"
@@ -405,7 +406,7 @@ func _update_mission():
 		return
 	mission_marker.visible = true
 	mission_marker.position = target.position + Vector3(0,2.3,0)
-	mission_label.text = "AKTİF GÖREV • %d m\n%s" % [int(hero.position.distance_to(target.position)),task]
+	mission_label.text = "GÖREV • %d m\n%s" % [int(hero.position.distance_to(target.position)),task.split("\n")[0]]
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -491,6 +492,7 @@ func _talk():
 	speaker.show()
 	_show_family_bubble(speaker,"Hoş geldin Alphan!")
 	family_dialog = AcceptDialog.new()
+	_apply_dialog_theme(family_dialog)
 	family_dialog.title = parent_name
 	family_dialog.dialog_text = "Hoş geldin Alphan! Bıdık ile yeni maceralar keşfetmeye hazır mısın?"
 	family_dialog.ok_button_text = "Sohbeti bitir"
@@ -518,6 +520,7 @@ func _open_lesson():
 	if learned:
 		return
 	var quiz = ConfirmationDialog.new()
+	_apply_dialog_theme(quiz)
 	var lesson = lessons[lesson_index]
 	quiz.title = lesson[0]
 	quiz.dialog_text = lesson[1]
@@ -787,7 +790,7 @@ func _physics_process(delta):
 	power_time = maxf(0,power_time-delta)
 	var speed = 12.0 if power_time > 0 else (9.0 if driving or sprint else 5.0)
 	if is_instance_valid(profile_label):
-		profile_label.text = "Alphan  •  Sv. %d  •  %d XP" % [1+int(adventure_xp/100.0),adventure_xp]
+		profile_label.text = "Sv. %d  |  %d XP" % [1+int(adventure_xp/100.0),adventure_xp]
 	movement = movement.rotated(-camera_yaw)
 	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
 	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
@@ -889,19 +892,23 @@ func _choose_world():
 	axis = Vector2.ZERO
 	finger = -1
 	world_dialog = AcceptDialog.new()
+	_apply_dialog_theme(world_dialog)
 	world_dialog.title = "Hayal Evreni • Dünya seç"
-	var choices = VBoxContainer.new()
+	var choices = GridContainer.new()
+	choices.columns = 3
+	choices.add_theme_constant_override("h_separation",12)
+	choices.add_theme_constant_override("v_separation",12)
 	world_dialog.add_child(choices)
 	for i in range(destinations.size()):
 		var button = Button.new()
 		button.text = destinations[i]
-		button.custom_minimum_size = Vector2(420,44)
+		button.custom_minimum_size = Vector2(260,88)
 		choices.add_child(button)
 		button.pressed.connect(_travel_world.bind(i))
 	add_child(world_dialog)
 	world_dialog.confirmed.connect(_close_world_dialog)
 	world_dialog.canceled.connect(_close_world_dialog)
-	world_dialog.popup_centered(Vector2i(500,540))
+	world_dialog.popup_centered(Vector2i(880,460))
 func _close_world_dialog():
 	if is_instance_valid(world_dialog):
 		world_dialog.queue_free()
@@ -1060,6 +1067,7 @@ func _activate_power():
 	status.text = "Işık gücü! 5 saniye süper hız."
 func _show_inventory():
 	var dialog = AcceptDialog.new()
+	_apply_dialog_theme(dialog)
 	dialog.title = "Macera çantası"
 	dialog.dialog_text = "Deneyim: %d XP\nSeviye: %d\nDünya rozetleri: %d/8\nBıdık arkadaşlığı: %d%%" % [adventure_xp,1+int(adventure_xp/100.0),world_completed.size(),pet_bond]
 	add_child(dialog)
@@ -1080,6 +1088,7 @@ func _open_story():
 	axis = Vector2.ZERO
 	finger = -1
 	world_dialog = AcceptDialog.new()
+	_apply_dialog_theme(world_dialog)
 	world_dialog.title = "Kayıp Işıkların Peşinde"
 	var content = VBoxContainer.new()
 	world_dialog.add_child(content)
@@ -1357,6 +1366,7 @@ func _show_world_reward():
 	finger = -1
 	camera_finger = -1
 	reward_dialog = AcceptDialog.new()
+	_apply_dialog_theme(reward_dialog)
 	reward_dialog.title = "TEBRİKLER ALPHAN!"
 	reward_dialog.dialog_text = "%s rozeti kazanıldı!\n+100 XP • Seviye %d\nKayıp ışıklar: %d / 8" % [destinations[world_index],1+int(adventure_xp/100.0),world_completed.size()]
 	reward_dialog.get_label().add_theme_font_size_override("font_size",32)
@@ -1413,6 +1423,7 @@ func _open_world_challenge():
 	]
 	var question = questions[world_index]
 	challenge_dialog = AcceptDialog.new()
+	_apply_dialog_theme(challenge_dialog)
 	challenge_dialog.title = "BİLGİ KAPISI"
 	challenge_dialog.dialog_text = question[0]
 	challenge_dialog.get_label().add_theme_font_size_override("font_size",32)
@@ -1649,6 +1660,7 @@ func _finish_level_one():
 
 func _show_level_one_card():
 	reward_dialog = AcceptDialog.new()
+	_apply_dialog_theme(reward_dialog)
 	reward_dialog.title = "ALPHAN WORLD"
 	reward_dialog.ok_button_text = "EVİME DÖN"
 	var button = reward_dialog.get_ok_button()
@@ -1700,3 +1712,20 @@ func _reward_card_label(parent: VBoxContainer, value: String, font_size: int, ti
 	item.add_theme_font_size_override("font_size",font_size)
 	item.add_theme_color_override("font_color",tint)
 	parent.add_child(item)
+
+func _apply_dialog_theme(dialog: Window):
+	var skin = Theme.new()
+	skin.default_font_size = 26
+	skin.set_stylebox("panel","AcceptDialog",_game_panel(Color("#192a48"),Color("#e8b84b")))
+	skin.set_stylebox("embedded_border","Window",_game_panel(Color("#192a48"),Color("#e8b84b")))
+	skin.set_color("title_color","Window",Color("#fff0b0"))
+	skin.set_font_size("title_font_size","Window",26)
+	skin.set_color("font_color","Label",Color("#f5f7ff"))
+	skin.set_color("font_color","Button",Color.WHITE)
+	skin.set_stylebox("normal","Button",_game_panel(Color("#304778"),Color("#e8b84b")))
+	skin.set_stylebox("hover","Button",_game_panel(Color("#41649b"),Color("#fff0b0")))
+	skin.set_stylebox("pressed","Button",_game_panel(Color("#16865c"),Color("#85ef9d")))
+	dialog.theme = skin
+	if dialog is AcceptDialog:
+		dialog.ok_button_text = "Tamam"
+		dialog.get_ok_button().custom_minimum_size = Vector2(160,52)
