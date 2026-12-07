@@ -194,6 +194,7 @@ func _ready():
 	world_info.add_theme_font_size_override("font_size",22)
 	hud.add_child(world_info)
 	_build_home()
+	_apply_home_surface_upgrade()
 	_build_my_life_room()
 	brick_workshop = preload("res://my_life/brick_workshop.gd").new()
 	add_child(brick_workshop)
@@ -1950,3 +1951,42 @@ func _return_to_home():
 	cam.position = hero.position + Vector3(0, 4, 8)
 	camera_focus_ready = false
 	status.text = "Evine hoş geldin Alphan!"
+
+func _home_surface(kind: String, tint: Color) -> StandardMaterial3D:
+	var image := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 71
+	noise.frequency = 0.075
+	for y in range(256):
+		for x in range(256):
+			var v := noise.get_noise_2d(float(x), float(y))
+			var shade := 0.92 + v * 0.13
+			if kind == "wood":
+				var row := y / 32
+				shade += 0.045 * sin(float(x) * 0.08 + v * 4.0)
+				if y % 32 < 2 or (x + int(row) * 61) % 128 < 2:
+					shade *= 0.62
+			image.set_pixel(x, y, Color(shade, shade, shade))
+	image.generate_mipmaps()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.albedo_texture = ImageTexture.create_from_image(image)
+	mat.roughness = 0.72 if kind == "wood" else 0.94
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	return mat
+
+func _apply_home_surface_upgrade():
+	var parquet := _home_surface("wood", Color("#bd956b"))
+	var plaster := _home_surface("plaster", Color("#e7d8c4"))
+	for child in get_children():
+		if not child is MeshInstance3D:
+			continue
+		var mesh := child as MeshInstance3D
+		if not mesh.mesh is BoxMesh:
+			continue
+		var dimensions := (mesh.mesh as BoxMesh).size
+		if mesh.position.distance_to(Vector3(0, 0.08, -7)) < 0.05 and dimensions.x > 7.9:
+			mesh.material_override = parquet
+		elif dimensions.y >= 2.9 and (mesh.position.distance_to(Vector3(0, 1.5, -10)) < 0.05 or mesh.position.distance_to(Vector3(-4, 1.5, -7)) < 0.05 or mesh.position.distance_to(Vector3(4, 1.5, -7)) < 0.05):
+			mesh.material_override = plaster
