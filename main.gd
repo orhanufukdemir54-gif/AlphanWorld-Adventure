@@ -426,7 +426,7 @@ func _rounded(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	parent.add_child(mesh)
 	mesh.position = at
 func _person(parent: Node3D, tint: Color):
-	var model_path = "res://Alphan_Prototype.glb"
+	var model_path = "res://Alphan_Animated.glb"
 	if parent != hero:
 		model_path = "res://assets/characters/mother.glb" if tint == Color.PINK else "res://assets/characters/father.glb"
 	if ResourceLoader.exists(model_path):
