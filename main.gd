@@ -210,6 +210,7 @@ func _ready():
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
 	_build_school()
+	_spawn_living_neighborhood()
 	var drive = Button.new()
 	drive.text = "Araç"
 	drive.position = Vector2(460,590)
@@ -893,6 +894,7 @@ func _physics_process(delta):
 				if world_completed.size() == 8:
 					status.text = "Tebrikler Alphan! Hayal Evreninin bütün ışıklarını buldun!"
 	patrol_time += delta
+	_update_living_neighborhood(delta)
 	if mother != null and father != null:
 		mother.position = Vector3(-3,1,-3)
 		father.position = Vector3(3,1,-3)
@@ -2086,3 +2088,33 @@ func _upgrade_neighborhood_streets():
 		_room_prop(Vector3(x, 2.8, z + 2.14), Vector3(3.9, 0.14, 0.13), Color("#79563e"))
 	for i in range(6):
 		_room_prop(Vector3(5, 0.105, 5 + i * 0.32), Vector3(2.1, 0.015, 0.15), Color("#e9e5da"))
+
+var neighborhood_walkers: Array[Dictionary] = []
+
+func _spawn_living_neighborhood():
+	for i in range(4):
+		var walker := Node3D.new()
+		add_child(walker)
+		var tint: Color = [Color("#527b91"), Color("#b88c55"), Color("#876f98"), Color("#56816a")][i]
+		_person_placeholder(walker, tint)
+		var moving_parts: Array[Node3D] = []
+		for child in walker.get_children():
+			if child is Node3D and (child.position.y < -0.4 or absf(child.position.x) > 0.4):
+				moving_parts.append(child)
+		neighborhood_walkers.append({"node":walker,"parts":moving_parts,"phase":float(i)*0.23,"lane":-6.65 if i%2==0 else 6.65})
+
+func _update_living_neighborhood(delta: float):
+	for entry in neighborhood_walkers:
+		var walker: Node3D = entry["node"]
+		walker.visible = world_index == 0
+		if not walker.visible:
+			continue
+		entry["phase"] = fposmod(float(entry["phase"]) + delta * 0.025, 1.0)
+		var phase: float = entry["phase"]
+		var forward := phase < 0.5
+		var z := lerpf(-14.0, 14.0, 1.0 - absf(phase * 2.0 - 1.0))
+		walker.position = Vector3(float(entry["lane"]), 1.02 + sin(patrol_time * 9.0) * 0.025, z)
+		walker.rotation.y = lerp_angle(walker.rotation.y, PI if forward else 0.0, minf(delta * 6.0, 1.0))
+		var parts: Array = entry["parts"]
+		for j in range(parts.size()):
+			parts[j].rotation.x = sin(patrol_time * 7.0 + j * PI * 0.5) * 0.32
