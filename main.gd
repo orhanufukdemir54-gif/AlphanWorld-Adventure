@@ -1255,6 +1255,19 @@ func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption
 	button.size = dimensions
 	button.text = caption
 	button.add_theme_font_size_override("font_size",23)
+	var edge = Color("#e8b84b")
+	var base = Color("#26345c")
+	if caption == "Zıpla" or caption == "Harita":
+		base = Color("#075c87")
+	elif caption == "Güç":
+		base = Color("#65419a")
+	var normal = _game_panel(base,edge)
+	normal.set_corner_radius_all(24)
+	button.add_theme_stylebox_override("normal",normal)
+	button.add_theme_stylebox_override("hover",_game_panel(base.lightened(0.18),Color("#fff0b0")))
+	button.add_theme_stylebox_override("pressed",_game_panel(base.darkened(0.25),Color("#fff0b0")))
+	button.add_theme_color_override("font_outline_color",Color("#10172c"))
+	button.add_theme_constant_override("outline_size",3)
 
 func _game_panel(tint: Color, edge: Color) -> StyleBoxFlat:
 	var skin = StyleBoxFlat.new()
@@ -1297,6 +1310,11 @@ func _style_game_controls(root: Node):
 			child.add_theme_color_override("font_color",Color.WHITE)
 			var glyph = ""
 			match child.text:
+				"Ana Menü": glyph = '<path d="M5 7H27M5 16H27M5 25H27" stroke="#fff0b0" stroke-width="4" stroke-linecap="round"/>'
+				"Görevler": glyph = '<rect x="6" y="4" width="21" height="25" rx="4" fill="#e9bd67"/><path d="M10 11L13 14L18 8M10 21H23" fill="none" stroke="#523719" stroke-width="3"/>'
+				"Bıdık": glyph = '<path d="M5 14L4 3L13 9H19L28 3L27 14Q31 29 16 29Q1 29 5 14Z" fill="#d5dce3" stroke="#ffffff" stroke-width="2"/><circle cx="11" cy="17" r="2" fill="#26354a"/><circle cx="21" cy="17" r="2" fill="#26354a"/><path d="M14 22H18L16 24Z" fill="#db8190"/>'
+				"Araç": glyph = '<path d="M4 15L8 7H24L28 15V25H4Z" fill="#58a9df" stroke="#fff0b0" stroke-width="2"/><path d="M9 9H23L25 15H7Z" fill="#d6f3ff"/><circle cx="9" cy="25" r="4" fill="#17243a"/><circle cx="23" cy="25" r="4" fill="#17243a"/>'
+				"Kamera": glyph = '<rect x="3" y="8" width="26" height="20" rx="4" fill="#d6e5f5"/><circle cx="16" cy="18" r="7" fill="#285c82" stroke="#ffffff" stroke-width="2"/>'
 				"Zıpla": glyph = '<path d="M16 26V6M7 15L16 6L25 15" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
 				"Koş": glyph = '<path d="M3 9H17L12 16H26L17 25" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
 				"Dünyalar": glyph = '<path d="M3 7L12 3L21 7L29 3V25L21 29L12 25L3 29Z" fill="#8bd3a0" stroke="#ffffff" stroke-width="2"/>'
@@ -1593,9 +1611,10 @@ func _show_family_bubble(speaker: Node3D, message: String):
 	speaker.add_child(family_bubble)
 	family_bubble.position = Vector3(0,2.0,0)
 	family_bubble.text = message
-	family_bubble.font_size = 64
+	family_bubble.font_size = 72
 	family_bubble.pixel_size = 0.006
-	family_bubble.outline_size = 16
+	family_bubble.outline_size = 20
+	family_bubble.modulate = Color("#fff0c2")
 	family_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	family_bubble.no_depth_test = true
 	family_bubble_time = 5.0
