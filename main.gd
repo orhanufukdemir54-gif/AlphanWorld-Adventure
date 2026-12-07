@@ -1024,16 +1024,16 @@ func _setup_mobile_controls(hud: CanvasLayer):
 	root.add_child(run_button)
 	run_button.text = "Koş"
 	run_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	run_button.position += Vector2(-110,-190)
-	run_button.size = Vector2(90,54)
+	run_button.position += Vector2(-150,-225)
+	run_button.size = Vector2(130,70)
 	run_button.button_down.connect(func(): sprint = true)
 	run_button.button_up.connect(func(): sprint = false)
 	var zoom = Button.new()
 	root.add_child(zoom)
 	zoom.text = "Kamera"
 	zoom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	zoom.position += Vector2(-110,-250)
-	zoom.size = Vector2(90,54)
+	zoom.position += Vector2(-150,-305)
+	zoom.size = Vector2(130,70)
 	zoom.pressed.connect(func(): camera_distance = 5.0 if camera_distance > 6.0 else 9.0)
 
 func _setup_progression(hud: CanvasLayer):
@@ -1190,59 +1190,78 @@ func _pose_gait(amount: float, speed: float, delta: float):
 
 func _upgrade_hud(hud: CanvasLayer):
 	_style_game_controls(hud)
-	_hud_card(profile_label,Vector2(18,18),Vector2(310,50),25,Color("#fff0b0"))
-	_hud_card(status,Vector2(340,18),Vector2(460,54),24,Color.WHITE)
-	_hud_card(world_info,Vector2(18,116),Vector2(310,72),21,Color("#e2efff"))
+	_hud_card(profile_label,Vector2(18,18),Vector2(310,48),25,Color("#fff0b0"))
+	_hud_card(status,Vector2(365,18),Vector2(530,64),24,Color.WHITE)
+	_hud_card(world_info,Vector2(18,112),Vector2(310,72),21,Color("#e2efff"))
 	status.text = "Alphan ve Bıdık"
 	var xp = ProgressBar.new()
 	hud.add_child(xp)
-	xp.position = Vector2(18,76)
-	xp.size = Vector2(310,30)
+	xp.position = Vector2(18,74)
+	xp.size = Vector2(310,24)
 	xp.max_value = 100
 	xp.show_percentage = false
 	xp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	xp.add_theme_stylebox_override("background",_game_panel(Color("#142b40"),Color("#d9a83e")))
 	xp.add_theme_stylebox_override("fill",_game_panel(Color("#30bc65"),Color("#85ef9d")))
-	var xp_timer = Timer.new()
-	xp_timer.wait_time = 0.15
-	xp_timer.autostart = true
-	xp.add_child(xp_timer)
-	xp_timer.timeout.connect(func(): xp.value = adventure_xp % 100)
 	var mission_panel = mission_label.get_parent() as PanelContainer
-	mission_panel.position = Vector2(18,200)
-	mission_panel.custom_minimum_size = Vector2(340,110)
+	mission_panel.position = Vector2(18,198)
+	mission_panel.custom_minimum_size = Vector2(310,100)
 	mission_panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40"),Color("#ffd05a")))
-	mission_label.add_theme_font_size_override("font_size",26)
+	mission_label.add_theme_font_size_override("font_size",25)
 	mission_label.add_theme_color_override("font_color",Color("#fff0c2"))
 	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_label.custom_minimum_size.x = 310
+	mission_label.custom_minimum_size.x = 280
+	var timer = Timer.new()
+	timer.wait_time = 0.1
+	timer.autostart = true
+	hud.add_child(timer)
+	timer.timeout.connect(func():
+		xp.value = lerpf(xp.value,float(adventure_xp % 100),0.3)
+	)
 	for child in hud.get_children():
 		if child is Button:
 			match child.text:
 				"Dünyalar":
-					child.position = Vector2(820,18)
-					child.size = Vector2(190,64)
-					child.text = "Harita"
+					_place_hud_button(child,Vector2(920,18),Vector2(155,64),"Harita")
 				"Çanta":
-					child.position = Vector2(1020,18)
-					child.size = Vector2(140,64)
+					_place_hud_button(child,Vector2(1085,18),Vector2(175,64),"Çanta")
+				"Ana Menü":
+					_place_hud_button(child,Vector2(1085,92),Vector2(175,58),"Menü")
+				"Görevler":
+					_place_hud_button(child,Vector2(920,92),Vector2(155,58),"Görevler")
 				"Işık gücü":
-					child.text = "Güç"
+					_place_hud_button(child,Vector2(270,630),Vector2(150,70),"Güç")
+				"Araç":
+					_place_hud_button(child,Vector2(430,630),Vector2(140,70),"Araç")
+				"Bıdık":
+					_place_hud_button(child,Vector2(580,630),Vector2(140,70),"Bıdık")
 				"Konuş / Görev":
-					child.text = "Görev"
+					_place_hud_button(child,Vector2(730,630),Vector2(190,70),"Konuş")
 				"Zıpla":
-					child.size = Vector2(110,100)
-					child.position = Vector2(1150,590)
+					_place_hud_button(child,Vector2(1130,590),Vector2(130,110),"Zıpla")
 					var round_skin = _game_panel(Color("#142b40"),Color("#ffd05a"))
 					round_skin.set_corner_radius_all(48)
 					child.add_theme_stylebox_override("normal",round_skin)
 	if is_instance_valid(map_view):
-		map_view.position = Vector2(1080,100)
+		map_view.position = Vector2(1095,165)
 		map_view.scale = Vector2(0.75,0.75)
+	if is_instance_valid(stick_base):
+		var ring = _game_panel(Color(0.06,0.13,0.20,0.55),Color(0.9,0.75,0.35,0.8))
+		ring.set_corner_radius_all(75)
+		stick_base.add_theme_stylebox_override("panel",ring)
+
+func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption: String):
+	button.position = at
+	button.size = dimensions
+	button.text = caption
+	button.add_theme_font_size_override("font_size",23)
 
 func _game_panel(tint: Color, edge: Color) -> StyleBoxFlat:
 	var skin = StyleBoxFlat.new()
 	skin.bg_color = tint
+	skin.shadow_color = Color(0,0,0,0.35)
+	skin.shadow_size = 5
+	skin.shadow_offset = Vector2(0,3)
 	skin.border_color = edge
 	skin.set_border_width_all(3)
 	skin.set_corner_radius_all(16)
