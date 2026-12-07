@@ -17,6 +17,8 @@ var adventure_music: AudioStreamPlayer
 var world_completed: Array[int] = []
 var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
 var world_zone: Node3D
+var forest_animals: Array[Node3D] = []
+var forest_clock := 0.0
 var world_dialog: AcceptDialog
 var destinations := ["Mahalle", "Orman", "Çöl", "Ay", "Matematik Krallığı", "Bilim Gezegeni", "İngilizce Macera Şehri", "Yaşam Vadisi", "Türkçe Hikâye Ormanı"]
 var mission_label: Label
@@ -579,6 +581,7 @@ func _care_pet():
 	status.text += " • Arkadaşlık %d%%" % pet_bond
 	_save_progress()
 func _update_world(delta: float):
+	_update_forest_animals(delta)
 	world_clock = fmod(world_clock+delta/45.0,24.0)
 	var light = clampf(sin((world_clock-6.0)*PI/12.0),0.0,1.0)
 	daylight.light_energy = 0.08+light*1.1
@@ -870,6 +873,7 @@ func _close_world_dialog():
 func _travel_world(index: int):
 	_close_world_dialog()
 	world_rewards.clear()
+	forest_animals.clear()
 	world_index = index
 	_apply_world_atmosphere(index)
 	if is_instance_valid(world_zone):
@@ -900,6 +904,7 @@ func _travel_world(index: int):
 	_decorate_world(index,tint)
 	if index == 1:
 		_build_forest_detail(ground)
+		_spawn_forest_animals()
 	for i in range(18):
 		var at = Vector3(sin(i*2.4)*18,1,cos(i*2.4)*18)
 		if index >= 4 and index <= 7:
@@ -1375,3 +1380,58 @@ func _build_forest_detail(ground: StaticBody3D):
 		item.scale = Vector3(rng.randf_range(0.4,1.5),0.35,rng.randf_range(0.4,1.4))
 		item.rotation.y = rng.randf_range(0,TAU)
 	print("FOREST_DETAIL_READY")
+
+func _spawn_forest_animals():
+	for i in range(12):
+		var animal = Node3D.new()
+		world_zone.add_child(animal)
+		var kind = i % 3
+		animal.set_meta("kind",kind)
+		animal.set_meta("phase",float(i)*2.4)
+		animal.set_meta("radius",5.0+float(i)*1.2)
+		var fur = Color(0.72,0.48,0.26) if kind == 1 else Color(0.77,0.76,0.69)
+		if kind == 2:
+			fur = Color(0.18,0.48,0.78)
+		_rounded(animal,Vector3(0,0.45,0),Vector3(0.55,0.65,0.9),fur)
+		_rounded(animal,Vector3(0,0.75,-0.48),Vector3(0.42,0.44,0.42),fur)
+		for side in [-1,1]:
+			_rounded(animal,Vector3(side*0.14,0.8,-0.65),Vector3(0.065,0.075,0.06),Color.BLACK)
+			if kind == 0:
+				_rounded(animal,Vector3(side*0.13,1.08,-0.46),Vector3(0.13,0.55,0.14),fur)
+			elif kind == 1:
+				_part(animal,Vector3(side*0.15,1.13,-0.45),Vector3(0.06,0.55,0.06),Color.SADDLE_BROWN)
+			else:
+				var wing = Node3D.new()
+				animal.add_child(wing)
+				wing.position = Vector3(side*0.2,0.52,0)
+				_rounded(wing,Vector3(side*0.3,0,0),Vector3(0.7,0.12,0.45),fur.lightened(0.25))
+				wing.set_meta("wing",side)
+		if kind != 2:
+			for j in range(4):
+				var leg = Node3D.new()
+				animal.add_child(leg)
+				leg.position = Vector3(-0.19 if j%2 == 0 else 0.19,0.42,-0.3 if j<2 else 0.3)
+				_rounded(leg,Vector3(0,-0.22,0),Vector3(0.14,0.48,0.17),fur.darkened(0.2))
+				leg.set_meta("leg",j)
+		animal.scale = Vector3.ONE * (1.5 if kind == 1 else 0.7)
+		forest_animals.append(animal)
+
+func _update_forest_animals(delta: float):
+	if world_index != 1:
+		return
+	forest_clock += delta
+	for animal in forest_animals:
+		if not is_instance_valid(animal):
+			continue
+		var kind: int = animal.get_meta("kind")
+		var phase: float = animal.get_meta("phase")
+		var radius: float = animal.get_meta("radius")
+		var t = forest_clock*(0.24 if kind == 1 else 0.4)+phase
+		var y = 3.0+sin(t*2.0)*0.6 if kind == 2 else (absf(sin(t*9.0))*0.12 if kind == 0 else 0.0)
+		animal.position = Vector3(cos(t)*radius,y,sin(t)*radius)
+		animal.rotation.y = -t
+		for joint in animal.get_children():
+			if joint.has_meta("leg"):
+				joint.rotation.x = sin(t*12.0+float(joint.get_meta("leg")%2)*PI)*0.5
+			elif joint.has_meta("wing"):
+				joint.rotation.z = sin(forest_clock*13.0)*float(joint.get_meta("wing"))*0.7
