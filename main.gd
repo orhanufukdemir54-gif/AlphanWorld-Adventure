@@ -2065,17 +2065,7 @@ func _build_home_living_annex():
 	_box(Vector3(-3.95, 1.45, -2.1), Vector3(0.16, 2.9, 3.6), Color("#e5d8c8"))
 	_box(Vector3(3.95, 1.45, -2.1), Vector3(0.16, 2.9, 3.6), Color("#e5d8c8"))
 	_premium_sofa()
-	# Kitchen counter, sink, hob and refrigerator.
-	_box(Vector3(3.4, 0.48, -2.5), Vector3(0.9, 0.9, 2.4), Color("#d9d2c3"))
-	_room_prop(Vector3(3.4, 0.96, -2.5), Vector3(0.98, 0.08, 2.45), Color("#555b60"))
-	for z in [-3.25, -2.5, -1.75]:
-		_room_prop(Vector3(2.93, 0.55, z), Vector3(0.035, 0.62, 0.69), Color("#f0e8db"))
-		_room_prop(Vector3(2.88, 0.75, z), Vector3(0.06, 0.035, 0.25), Color("#555b60"))
-	_room_prop(Vector3(3.4, 1.02, -3.2), Vector3(0.55, 0.035, 0.55), Color("#b7c4c8"))
-	for z in [-2.4, -2.05]:
-		_room_prop(Vector3(3.4, 1.02, z), Vector3(0.35, 0.035, 0.28), Color("#25282b"))
-	_box(Vector3(3.45, 0.9, -0.75), Vector3(0.8, 1.8, 0.7), Color("#e7ebed"))
-	_room_prop(Vector3(3.01, 1.12, -0.75), Vector3(0.055, 0.45, 0.06), Color("#68757b"))
+	_premium_kitchen()
 
 func _upgrade_neighborhood_streets():
 	var asphalt := _home_surface("plaster", Color("#555b60"))
@@ -2345,3 +2335,33 @@ func _premium_sofa() -> void:
 		for z in [-2.67, -1.73]:
 			_room_prop(Vector3(x, 0.25, z), Vector3(0.065, 0.35, 0.065), Color("#44352a"))
 	_room_prop(Vector3(-1.85, 0.49, -2.45), Vector3(0.23, 0.035, 0.31), Color("#d9b56c"))
+
+func _premium_kitchen() -> void:
+	_box(Vector3(3.4, 0.48, -2.5), Vector3(0.9, 0.9, 2.4), Color("#d9d2c3"))
+	_premium_round_part(Vector3(3.4, 0.96, -2.5), Vector3(0.98, 0.09, 2.45), 0.035, Color("#45494c"))
+	for z in [-3.25, -2.5, -1.75]:
+		_premium_round_part(Vector3(2.93, 0.55, z), Vector3(0.055, 0.67, 0.70), 0.025, Color("#eee5d6"))
+		_room_prop(Vector3(2.88, 0.76, z), Vector3(0.07, 0.035, 0.25), Color("#777b80"))
+		_premium_round_part(Vector3(3.65, 1.92, z), Vector3(0.48, 0.65, 0.70), 0.025, Color("#b3a28b"))
+		_room_prop(Vector3(3.38, 1.73, z), Vector3(0.07, 0.035, 0.22), Color("#777b80"))
+	_room_prop(Vector3(3.4, 1.02, -3.2), Vector3(0.58, 0.035, 0.58), Color("#aab6ba"))
+	_room_prop(Vector3(3.4, 1.04, -3.2), Vector3(0.43, 0.02, 0.43), Color("#596970"))
+	_room_prop(Vector3(3.7, 1.15, -3.2), Vector3(0.045, 0.25, 0.045), Color("#d5dadd"))
+	_room_prop(Vector3(3.61, 1.27, -3.2), Vector3(0.21, 0.045, 0.045), Color("#d5dadd"))
+	_room_prop(Vector3(3.4, 1.025, -2.22), Vector3(0.68, 0.025, 0.76), Color("#22272b"))
+	for x in [3.23, 3.57]:
+		for z in [-2.42, -2.02]:
+			var burner := MeshInstance3D.new()
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.095
+			ring.outer_radius = 0.115
+			burner.mesh = ring
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("#85888b")
+			burner.material_override = mat
+			add_child(burner)
+			burner.position = Vector3(x, 1.05, z)
+	_box(Vector3(3.45, 0.9, -0.75), Vector3(0.8, 1.8, 0.7), Color("#dce1e3"))
+	for y in [0.47, 1.37]:
+		_premium_round_part(Vector3(3.02, y, -0.75), Vector3(0.09, 0.82, 0.69), 0.035, Color("#e7ebed"))
+		_room_prop(Vector3(2.95, y, -0.55), Vector3(0.06, 0.32, 0.045), Color("#68757b"))
