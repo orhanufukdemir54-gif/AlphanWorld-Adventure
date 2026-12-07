@@ -486,10 +486,32 @@ func _person_placeholder(parent: Node3D, tint: Color):
 		_rounded(parent,Vector3(side*0.24,0.72,0),Vector3(0.09,0.15,0.12),Color.PEACH_PUFF)
 	_rounded(parent,Vector3(0,0.69,-0.23),Vector3(0.07,0.09,0.08),Color.PEACH_PUFF)
 	_rounded(parent, Vector3(0,0.93,0.035), Vector3(0.51,0.25,0.48), Color.SADDLE_BROWN)
-	for i in range(2):
-		var side = -1.0 if i == 0 else 1.0
-		_part(parent, Vector3(side*0.19,-0.58,0), Vector3(0.24,0.65,0.3), Color.DARK_SLATE_BLUE)
-		_part(parent, Vector3(side*0.43,0.08,0), Vector3(0.18,0.65,0.22), Color.PEACH_PUFF)
+	_rounded(parent, Vector3(0, -0.27, 0), Vector3(0.52, 0.28, 0.35), Color("#34445b"))
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		parent.add_child(arm)
+		arm.position = Vector3(side * 0.36, 0.34, 0)
+		arm.set_meta("gait_side", side)
+		arm.set_meta("gait_kind", "arm")
+		_rounded(arm, Vector3(0, -0.12, 0), Vector3(0.23, 0.30, 0.24), tint)
+		var elbow := Node3D.new()
+		arm.add_child(elbow)
+		elbow.position.y = -0.26
+		elbow.set_meta("gait_elbow", true)
+		_rounded(elbow, Vector3(0, -0.12, 0), Vector3(0.15, 0.28, 0.17), Color.PEACH_PUFF)
+		_rounded(elbow, Vector3(0, -0.28, 0), Vector3(0.17, 0.15, 0.16), Color.PEACH_PUFF)
+		var leg := Node3D.new()
+		parent.add_child(leg)
+		leg.position = Vector3(side * 0.16, -0.30, 0)
+		leg.set_meta("gait_side", side)
+		leg.set_meta("gait_kind", "leg")
+		_rounded(leg, Vector3(0, -0.16, 0), Vector3(0.25, 0.37, 0.27), Color("#34445b"))
+		var knee := Node3D.new()
+		leg.add_child(knee)
+		knee.position.y = -0.32
+		knee.set_meta("gait_knee", true)
+		_rounded(knee, Vector3(0, -0.13, 0), Vector3(0.21, 0.31, 0.23), Color("#34445b"))
+		_rounded(knee, Vector3(0, -0.30, -0.075), Vector3(0.24, 0.15, 0.39), Color("#343a40"))
 func _npc(title: String, at: Vector3, tint: Color) -> Node3D:
 	var n = Node3D.new()
 	add_child(n)
@@ -2142,9 +2164,7 @@ func _update_living_neighborhood(delta: float):
 		var z := lerpf(-14.0, 14.0, 1.0 - absf(phase * 2.0 - 1.0))
 		walker.position = Vector3(float(entry["lane"]), 1.02 + sin(patrol_time * 9.0) * 0.025, z)
 		walker.rotation.y = lerp_angle(walker.rotation.y, PI if forward else 0.0, minf(delta * 6.0, 1.0))
-		var parts: Array = entry["parts"]
-		for j in range(parts.size()):
-			parts[j].rotation.x = sin(patrol_time * 7.0 + j * PI * 0.5) * 0.32
+		_pose_pedestrian(walker, patrol_time * 7.0 + phase * TAU, delta)
 
 var ambient_traffic: Array[Dictionary] = []
 
@@ -2390,3 +2410,18 @@ func _premium_kitchen() -> void:
 	for y in [0.47, 1.37]:
 		_premium_round_part(Vector3(3.02, y, -0.75), Vector3(0.09, 0.82, 0.69), 0.035, Color("#e7ebed"))
 		_room_prop(Vector3(2.95, y, -0.55), Vector3(0.06, 0.32, 0.045), Color("#68757b"))
+
+func _pose_pedestrian(parent: Node3D, phase: float, delta: float) -> void:
+	var blend := minf(delta * 14.0, 1.0)
+	for joint in parent.get_children():
+		if not joint.has_meta("gait_kind"):
+			continue
+		var side: float = joint.get_meta("gait_side")
+		var wave := sin(phase) * side
+		var is_leg: bool = joint.get_meta("gait_kind") == "leg"
+		joint.rotation.x = lerpf(joint.rotation.x, wave * (0.52 if is_leg else -0.40), blend)
+		for lower in joint.get_children():
+			if lower.has_meta("gait_knee"):
+				lower.rotation.x = lerpf(lower.rotation.x, maxf(0.0, -wave) * 0.85, blend)
+			elif lower.has_meta("gait_elbow"):
+				lower.rotation.x = lerpf(lower.rotation.x, -0.20 - maxf(0.0, wave) * 0.35, blend)
