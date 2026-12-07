@@ -790,7 +790,7 @@ func _physics_process(delta):
 	power_time = maxf(0,power_time-delta)
 	var speed = 12.0 if power_time > 0 else (9.0 if driving or sprint else 5.0)
 	if is_instance_valid(profile_label):
-		profile_label.text = "Sv. %d  |  %d XP" % [1+int(adventure_xp/100.0),adventure_xp]
+		profile_label.text = "Alphan  •  Sv. %d  |  %d XP" % [1+int(adventure_xp/100.0),adventure_xp]
 	movement = movement.rotated(-camera_yaw)
 	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
 	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
@@ -1199,9 +1199,9 @@ func _pose_gait(amount: float, speed: float, delta: float):
 
 func _upgrade_hud(hud: CanvasLayer):
 	_style_game_controls(hud)
-	_hud_card(profile_label,Vector2(18,18),Vector2(310,48),25,Color("#fff0b0"))
-	_hud_card(status,Vector2(365,18),Vector2(530,64),24,Color.WHITE)
-	_hud_card(world_info,Vector2(18,112),Vector2(310,72),21,Color("#e2efff"))
+	_hud_card(profile_label,Vector2(18,18),Vector2(310,48),24,Color("#fff0b0"))
+	_hud_card(status,Vector2(365,18),Vector2(530,64),27,Color.WHITE)
+	_hud_card(world_info,Vector2(18,112),Vector2(310,72),24,Color("#e2efff"))
 	status.text = "Alphan ve Bıdık"
 	var xp = ProgressBar.new()
 	hud.add_child(xp)
@@ -1262,7 +1262,9 @@ func _upgrade_hud(hud: CanvasLayer):
 func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption: String):
 	button.position = at
 	button.text = caption
-	button.add_theme_font_size_override("font_size",23)
+	button.add_theme_font_size_override("font_size",26)
+	button.add_theme_constant_override("icon_max_width",40)
+	button.add_theme_constant_override("h_separation",10)
 	var base = Color("#343c72")
 	if caption == "Zıpla" or caption == "Harita":
 		base = Color("#176d9b")
@@ -1280,7 +1282,7 @@ func _apply_premium_button(button: Button, base: Color):
 			tint = base.darkened(0.25)
 		elif state == "disabled":
 			tint = base.darkened(0.5)
-		var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#'+tint.lightened(0.28).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.4).to_html(false)+'"/></linearGradient></defs><rect x="3" y="7" width="186" height="86" rx="24" fill="#10192e"/><rect x="3" y="2" width="186" height="84" rx="24" fill="url(#g)" stroke="#b98335" stroke-width="4"/><rect x="8" y="7" width="176" height="74" rx="19" fill="none" stroke="#ffe3a0" stroke-width="2"/><path d="M25 12H167" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></svg>'
+		var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96"><defs><linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#'+tint.lightened(0.28).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.4).to_html(false)+'"/></linearGradient></defs><rect x="3" y="7" width="186" height="86" rx="24" fill="#10192e"/><rect x="3" y="2" width="186" height="84" rx="24" fill="url(#g)" stroke="#b98335" stroke-width="4"/><rect x="8" y="7" width="176" height="74" rx="19" fill="none" stroke="#ffe3a0" stroke-width="2"/><path d="M25 12H167" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></svg>'
 		var img = Image.new()
 		if img.load_svg_from_string(svg) == OK:
 			var style = StyleBoxTexture.new()
@@ -1319,7 +1321,10 @@ func _hud_card(item: Label, at: Vector2, dimensions: Vector2, font_size: int, ti
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	item.add_theme_font_size_override("font_size",font_size)
 	item.add_theme_color_override("font_color",tint)
-	item.add_theme_constant_override("outline_size",0)
+	item.add_theme_constant_override("outline_size",3)
+	item.add_theme_color_override("font_outline_color",Color("#101827"))
+	item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	item.custom_minimum_size.x = dimensions.x-28
 
@@ -1351,7 +1356,7 @@ func _style_game_controls(root: Node):
 				if icon_image.load_svg_from_string(svg,1.25) == OK:
 					child.icon = ImageTexture.create_from_image(icon_image)
 					child.expand_icon = true
-					child.add_theme_constant_override("icon_max_width",36)
+					child.add_theme_constant_override("icon_max_width",40)
 					child.add_theme_constant_override("h_separation",8)
 		_style_game_controls(child)
 
@@ -1731,7 +1736,7 @@ func _reward_card_label(parent: VBoxContainer, value: String, font_size: int, ti
 
 func _apply_dialog_theme(dialog: Window):
 	var skin = Theme.new()
-	skin.default_font_size = 26
+	skin.default_font_size = 30
 	skin.set_stylebox("panel","AcceptDialog",_game_panel(Color("#192a48"),Color("#e8b84b")))
 	skin.set_stylebox("embedded_border","Window",_game_panel(Color("#192a48"),Color("#e8b84b")))
 	skin.set_color("title_color","Window",Color("#fff0b0"))
@@ -1744,7 +1749,11 @@ func _apply_dialog_theme(dialog: Window):
 	dialog.theme = skin
 	if dialog is AcceptDialog:
 		dialog.ok_button_text = "Tamam"
-		dialog.get_ok_button().custom_minimum_size = Vector2(160,52)
+		dialog.get_ok_button().custom_minimum_size = Vector2(200,64)
+		_apply_premium_button(dialog.get_ok_button(),Color("#23785e"))
+		var message_label = dialog.get_label()
+		message_label.add_theme_font_size_override("font_size",30)
+		message_label.add_theme_constant_override("line_spacing",8)
 
 func _build_cottage_finish():
 	# Timber framing and stone plinth, kept outside the walkable interior.
