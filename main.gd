@@ -1533,13 +1533,51 @@ func _finish_level_one():
 		_save_progress()
 	_travel_world(0)
 	_play_reward_sound()
+	_show_level_one_card()
+
+func _show_level_one_card():
 	reward_dialog = AcceptDialog.new()
-	reward_dialog.title = "SEVİYE 1 TAMAMLANDI!"
-	reward_dialog.dialog_text = "Harikasın Alphan!\n3 / 3 ışık toplandı\nOrman rozeti kazanıldı\n+100 XP • Seviye 2 açıldı\nBıdık ile eve döndün!"
-	reward_dialog.get_label().add_theme_font_size_override("font_size",36)
-	reward_dialog.ok_button_text = "Evime dön"
-	reward_dialog.get_ok_button().add_theme_font_size_override("font_size",30)
+	reward_dialog.title = "ALPHAN WORLD"
+	reward_dialog.ok_button_text = "EVİME DÖN"
+	var button = reward_dialog.get_ok_button()
+	button.custom_minimum_size = Vector2(440,64)
+	button.add_theme_font_size_override("font_size",30)
+	var button_style = StyleBoxFlat.new()
+	button_style.bg_color = Color("#16865c")
+	button_style.set_corner_radius_all(18)
+	button.add_theme_stylebox_override("normal",button_style)
+	var panel = StyleBoxFlat.new()
+	panel.bg_color = Color("#142b40")
+	panel.border_color = Color("#e8b84b")
+	panel.set_border_width_all(3)
+	panel.set_corner_radius_all(24)
+	panel.content_margin_left = 30
+	panel.content_margin_right = 30
+	panel.content_margin_top = 18
+	panel.content_margin_bottom = 18
+	reward_dialog.add_theme_stylebox_override("panel",panel)
+	var content = VBoxContainer.new()
+	content.custom_minimum_size = Vector2(720,420)
+	content.add_theme_constant_override("separation",8)
+	reward_dialog.add_child(content)
+	_reward_card_label(content,"★   ★   ★",68,Color("#ffd35a"))
+	_reward_card_label(content,"SEVİYE 1 TAMAMLANDI!",40,Color.WHITE)
+	_reward_card_label(content,"Harikasın Alphan!",30,Color("#c4e4ff"))
+	_reward_card_label(content,"+100 XP",58,Color("#65e6a2"))
+	_reward_card_label(content,"ORMAN ROZETİ  •  3/3 IŞIK",28,Color("#ffd35a"))
+	_reward_card_label(content,"Seviye 2  •  Bıdık ile eve döndün",26,Color.WHITE)
 	add_child(reward_dialog)
 	reward_dialog.confirmed.connect(_close_reward)
 	reward_dialog.canceled.connect(_close_reward)
-	reward_dialog.popup_centered(Vector2i(800,460))
+	reward_dialog.popup_centered(Vector2i(800,560))
+	content.modulate.a = 0.0
+	var tween = create_tween()
+	tween.tween_property(content,"modulate:a",1.0,0.45)
+
+func _reward_card_label(parent: VBoxContainer, value: String, font_size: int, tint: Color):
+	var item = Label.new()
+	item.text = value
+	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.add_theme_font_size_override("font_size",font_size)
+	item.add_theme_color_override("font_color",tint)
+	parent.add_child(item)
