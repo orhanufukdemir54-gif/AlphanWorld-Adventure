@@ -1,4 +1,7 @@
 extends Node3D
+const PROGRESS_PATH := "user://alphan_progress.cfg"
+const PROGRESS_BACKUP := "user://alphan_progress.cfg.bak"
+const PROGRESS_TEMP := "user://alphan_progress.cfg.tmp"
 var menu_layer: CanvasLayer
 var menu_open := true
 var world_index := 0
@@ -296,7 +299,7 @@ func _show_menu():
 		if title == "Yeni Macera":
 			button.pressed.connect(_new_adventure)
 		elif title == "Maceraya Devam Et":
-			button.disabled = not FileAccess.file_exists("user://alphan_progress.cfg")
+			button.disabled = not _has_saved_progress()
 			button.pressed.connect(_close_menu)
 		else:
 			button.pressed.connect(_menu_settings)
@@ -305,6 +308,24 @@ func _show_menu():
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
+	if not _has_saved_progress():
+		_reset_adventure()
+		return
+	var confirmation := ConfirmationDialog.new()
+	_apply_dialog_theme(confirmation)
+	confirmation.title = "Yeni macera başlatılsın mı?"
+	confirmation.dialog_text = "Ders, dünya ve Bıdık ilerlemen sıfırlanır. Oda ayarların korunur."
+	confirmation.ok_button_text = "Yeni macerayı başlat"
+	confirmation.cancel_button_text = "Vazgeç"
+	add_child(confirmation)
+	confirmation.confirmed.connect(func():
+		confirmation.queue_free()
+		_reset_adventure()
+	)
+	confirmation.canceled.connect(confirmation.queue_free)
+	confirmation.popup_centered(Vector2i(680, 260))
+
+func _reset_adventure():
 	lesson_index = 0
 	learned = false
 	adventure_xp = 0
@@ -578,7 +599,7 @@ func _answer(correct: bool, quiz: ConfirmationDialog):
 	else:
 		status.text = "İpucu: " + explanation
 	quiz.queue_free()
-func _save_progress():
+func _save_progress() -> Error:
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("progress","worlds",world_completed)
@@ -588,12 +609,47 @@ func _save_progress():
 	cfg.set_value("pet","hunger",pet_hunger)
 	cfg.set_value("pet","energy",pet_energy)
 	cfg.set_value("world","clock",world_clock)
-	cfg.save("user://alphan_progress.cfg")
+	cfg.set_value("progress", "format", 1)
+	var result := cfg.save(PROGRESS_TEMP)
+	if result != OK:
+		push_warning("Progress temporary write failed: %s" % error_string(result))
+		return result
+	# Only rotate a readable prior save. Never overwrite recovery with corrupt data.
+	if _read_progress(PROGRESS_PATH) != null:
+		result = DirAccess.copy_absolute(ProjectSettings.globalize_path(PROGRESS_PATH), ProjectSettings.globalize_path(PROGRESS_BACKUP + ".tmp"))
+		if result == OK:
+			result = DirAccess.rename_absolute(ProjectSettings.globalize_path(PROGRESS_BACKUP + ".tmp"), ProjectSettings.globalize_path(PROGRESS_BACKUP))
+		if result != OK:
+			push_warning("Progress backup failed: %s" % error_string(result))
+			return result
+	result = DirAccess.rename_absolute(ProjectSettings.globalize_path(PROGRESS_TEMP), ProjectSettings.globalize_path(PROGRESS_PATH))
+	if result != OK:
+		push_warning("Progress commit failed: %s" % error_string(result))
+	return result
+
+func _read_progress(path: String) -> ConfigFile:
+	if not FileAccess.file_exists(path):
+		return null
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK or not cfg.has_section_key("progress", "lesson"):
+		return null
+	return cfg
+
+func _has_saved_progress() -> bool:
+	return _read_progress(PROGRESS_PATH) != null or _read_progress(PROGRESS_BACKUP) != null
+
 func _load_progress():
-	var cfg = ConfigFile.new()
-	if cfg.load("user://alphan_progress.cfg") == OK:
+	var cfg := _read_progress(PROGRESS_PATH)
+	if cfg == null:
+		cfg = _read_progress(PROGRESS_BACKUP)
+	if cfg != null:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
-		world_completed.assign(cfg.get_value("progress","worlds",[]))
+		world_completed.clear()
+		var saved_worlds: Variant = cfg.get_value("progress","worlds",[])
+		if saved_worlds is Array:
+			for saved_world in saved_worlds:
+				if saved_world is int and saved_world > 0 and saved_world < destinations.size() and not world_completed.has(saved_world):
+					world_completed.append(saved_world)
 		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
