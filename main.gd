@@ -1189,36 +1189,62 @@ func _pose_gait(amount: float, speed: float, delta: float):
 		hero_rig.set_bone_pose_rotation(i,hero_rig.get_bone_pose_rotation(i).slerp(target,minf(delta*15.0,1.0)))
 
 func _upgrade_hud(hud: CanvasLayer):
-	for child in hud.get_children():
-		if child is Button:
-			child.add_theme_font_size_override("font_size",26)
-			var skin = StyleBoxFlat.new()
-			skin.bg_color = Color(0.055,0.14,0.24,0.94)
-			skin.set_corner_radius_all(18)
-			skin.set_border_width_all(2)
-			skin.border_color = Color(0.28,0.67,0.86)
-			child.add_theme_stylebox_override("normal",skin)
-			var pressed = skin.duplicate() as StyleBoxFlat
-			pressed.bg_color = Color(0.12,0.43,0.58)
-			child.add_theme_stylebox_override("pressed",pressed)
-		elif child is Label:
-			child.add_theme_font_size_override("font_size",30)
-			child.add_theme_color_override("font_outline_color",Color.BLACK)
-			child.add_theme_constant_override("outline_size",6)
-	status.position = Vector2(24,20)
+	_style_game_controls(hud)
+	_hud_card(status,Vector2(20,18),Vector2(600,54),26,Color("#f5f7ff"))
+	_hud_card(world_info,Vector2(20,80),Vector2(420,48),24,Color("#ffd36b"))
+	_hud_card(profile_label,Vector2(20,136),Vector2(420,48),24,Color("#7debb5"))
 	status.text = "Alphan ve Bıdık"
-	world_info.position = Vector2(24,62)
-	profile_label.position = Vector2(24,140)
-	profile_label.add_theme_font_size_override("font_size",28)
-	mission_label.add_theme_font_size_override("font_size",32)
+	var mission_panel = mission_label.get_parent() as PanelContainer
+	mission_panel.position = Vector2(20,192)
+	mission_panel.custom_minimum_size = Vector2(420,90)
+	mission_panel.add_theme_stylebox_override("panel",_game_panel(Color("#17394a"),Color("#e8b84b")))
+	mission_label.add_theme_font_size_override("font_size",27)
+	mission_label.add_theme_color_override("font_color",Color("#fff0c2"))
 	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_label.custom_minimum_size.x = 430
-	mission_label.get_parent().position = Vector2(24,190)
+	mission_label.custom_minimum_size.x = 390
 	for child in hud.get_children():
 		if child is Button and child.text == "Işık gücü":
 			child.text = "Güç"
 		if child is Button and child.text == "Konuş / Görev":
 			child.text = "Görev"
+
+func _game_panel(tint: Color, edge: Color) -> StyleBoxFlat:
+	var skin = StyleBoxFlat.new()
+	skin.bg_color = tint
+	skin.border_color = edge
+	skin.set_border_width_all(2)
+	skin.set_corner_radius_all(16)
+	skin.content_margin_left = 14
+	skin.content_margin_right = 14
+	skin.content_margin_top = 6
+	skin.content_margin_bottom = 6
+	return skin
+
+func _hud_card(item: Label, at: Vector2, dimensions: Vector2, font_size: int, tint: Color):
+	var host = item.get_parent()
+	var panel = PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.add_child(panel)
+	panel.position = at
+	panel.custom_minimum_size = dimensions
+	panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40ed"),Color("#47748d")))
+	item.reparent(panel,false)
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_font_size_override("font_size",font_size)
+	item.add_theme_color_override("font_color",tint)
+	item.add_theme_constant_override("outline_size",0)
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item.custom_minimum_size.x = dimensions.x-28
+
+func _style_game_controls(root: Node):
+	for child in root.get_children():
+		if child is Button:
+			child.add_theme_font_size_override("font_size",25)
+			child.add_theme_stylebox_override("normal",_game_panel(Color("#17394a"),Color("#64a9bd")))
+			child.add_theme_stylebox_override("pressed",_game_panel(Color("#16865c"),Color("#8de9bb")))
+			child.add_theme_stylebox_override("hover",_game_panel(Color("#24546b"),Color("#a6e1f0")))
+			child.add_theme_color_override("font_color",Color.WHITE)
+		_style_game_controls(child)
 
 func _setup_reward_sound():
 	reward_sound = AudioStreamPlayer.new()
