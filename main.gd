@@ -159,6 +159,8 @@ func _ready():
 	father = _npc("Baba", Vector3(2,0,-7), Color.NAVY_BLUE)
 	mother.hide()
 	father.hide()
+	_bind_family_animation(mother)
+	_bind_family_animation(father)
 	cat = Node3D.new()
 	add_child(cat)
 	cat.position = Vector3(1,0,1)
@@ -903,6 +905,7 @@ func _physics_process(delta):
 	patrol_time += delta
 	_update_living_neighborhood(delta)
 	_update_ambient_traffic(delta)
+	_update_family_animation(delta)
 	if mother != null and father != null:
 		mother.position = Vector3(-2.5 + sin(patrol_time * 0.4) * 0.35,1,-3.4)
 		father.position = Vector3(2.1 + sin(patrol_time * 0.35) * 0.3,1,-3.4)
@@ -1182,9 +1185,10 @@ func _update_hero_animation(amount: float, speed: float, delta: float):
 	if is_instance_valid(hero_animation):
 		for clip in hero_animation.get_animation_list():
 			if desired in clip.to_lower():
-				if hero_animation.current_animation != clip or not hero_animation.is_playing():
+				if hero_animation.current_animation != clip or (not hero_animation.is_playing() and desired != "jump"):
 					hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if desired == "jump" else Animation.LOOP_LINEAR
 					hero_animation.play(clip,0.18)
+				hero_animation.speed_scale = clampf(amount * speed / 4.0, 0.65, 1.8) if desired in ["walk","run"] else 1.0
 				hero_model.position.y = -0.9
 				return
 	if is_instance_valid(hero_animation):
@@ -2223,3 +2227,33 @@ func _build_premium_landscape():
 		multi.set_instance_color(i,Color("#416c38").lerp(Color("#8da35a"),rng.randf()))
 	foliage.multimesh = multi
 	add_child(foliage)
+
+var family_animation_entries: Array[Dictionary] = []
+
+func _bind_family_animation(parent: Node3D):
+	var player := parent.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	var model: Node3D = null
+	for child in parent.get_children():
+		if child is Node3D and not child is Label3D:
+			model = child
+			break
+	family_animation_entries.append({"parent":parent,"player":player,"model":model,"base":model.position if model != null else Vector3.ZERO})
+
+func _update_family_animation(delta: float):
+	for entry in family_animation_entries:
+		var parent: Node3D = entry["parent"]
+		if not parent.visible or world_index != 0:
+			continue
+		var player: AnimationPlayer = entry["player"]
+		if is_instance_valid(player):
+			for clip in player.get_animation_list():
+				if "idle" in clip.to_lower():
+					if player.current_animation != clip or not player.is_playing():
+						player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+						player.play(clip,0.25)
+					break
+		else:
+			var model: Node3D = entry["model"]
+			if is_instance_valid(model):
+				var base: Vector3 = entry["base"]
+				model.position = model.position.lerp(base + Vector3.UP * sin(patrol_time*2.0)*0.012, minf(delta*5.0,1.0))
