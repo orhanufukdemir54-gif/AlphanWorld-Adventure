@@ -225,6 +225,7 @@ func _ready():
 	_setup_reward_sound()
 	_setup_adventure_music()
 	_upgrade_hud(hud)
+	_setup_return_navigation(hud)
 	_load_progress()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -935,6 +936,10 @@ func _travel_world(index: int):
 	world_rewards.clear()
 	forest_animals.clear()
 	world_index = index
+	axis = Vector2.ZERO
+	finger = -1
+	camera_finger = -1
+	camera_focus_ready = false
 	mother.hide()
 	father.hide()
 	_apply_world_atmosphere(index)
@@ -948,6 +953,7 @@ func _travel_world(index: int):
 	cat.position = Vector3(1,0,1)
 	if index == 0:
 		status.text = "Mahalleye hoş geldin!"
+		cam.position = hero.position + Vector3(0, 4, 8)
 		return
 	world_zone = Node3D.new()
 	add_child(world_zone)
@@ -1908,3 +1914,39 @@ func _open_room_preferences():
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(620, 240))
+
+func _setup_return_navigation(hud: CanvasLayer):
+	var home := Button.new()
+	home.text = "Eve dön"
+	hud.add_child(home)
+	home.position = Vector2(960, 12)
+	home.size = Vector2(200, 70)
+	home.add_theme_font_size_override("font_size", 25)
+	_apply_premium_button(home, Color("#245b65"))
+	home.pressed.connect(_return_to_home)
+	var location := Label.new()
+	hud.add_child(location)
+	location.position = Vector2(290, 75)
+	location.add_theme_font_size_override("font_size", 22)
+	location.add_theme_color_override("font_color", Color.WHITE)
+	location.add_theme_color_override("font_shadow_color", Color.BLACK)
+	location.add_theme_constant_override("shadow_offset_x", 2)
+	location.add_theme_constant_override("shadow_offset_y", 2)
+	var timer := Timer.new()
+	timer.wait_time = 0.2
+	timer.autostart = true
+	hud.add_child(timer)
+	timer.timeout.connect(func():
+		location.text = "Konum: " + destinations[world_index]
+		home.visible = world_index != 0 or hero.position.distance_to(Vector3(0, 1, -4)) > 4.0
+	)
+	home.hide()
+
+func _return_to_home():
+	_save_progress()
+	_travel_world(0)
+	hero.position = Vector3(0, 1, -3.5)
+	cat.position = Vector3(1, 0, -3.5)
+	cam.position = hero.position + Vector3(0, 4, 8)
+	camera_focus_ready = false
+	status.text = "Evine hoş geldin Alphan!"
