@@ -787,7 +787,7 @@ func _physics_process(delta):
 	power_time = maxf(0,power_time-delta)
 	var speed = 12.0 if power_time > 0 else (9.0 if driving or sprint else 5.0)
 	if is_instance_valid(profile_label):
-		profile_label.text = "SV. %d  •  %d XP  •  Güç: %s" % [1+int(adventure_xp/100.0),adventure_xp,"Hazır" if power_cooldown <= 0 else str(ceili(power_cooldown))+" sn"]
+		profile_label.text = "Alphan  •  Sv. %d  •  %d XP" % [1+int(adventure_xp/100.0),adventure_xp]
 	movement = movement.rotated(-camera_yaw)
 	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
 	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
@@ -1271,11 +1271,27 @@ func _hud_card(item: Label, at: Vector2, dimensions: Vector2, font_size: int, ti
 func _style_game_controls(root: Node):
 	for child in root.get_children():
 		if child is Button:
-			child.add_theme_font_size_override("font_size",25)
+			child.add_theme_font_size_override("font_size",24)
 			child.add_theme_stylebox_override("normal",_game_panel(Color("#17394a"),Color("#e8b84b")))
 			child.add_theme_stylebox_override("pressed",_game_panel(Color("#16865c"),Color("#8de9bb")))
 			child.add_theme_stylebox_override("hover",_game_panel(Color("#24546b"),Color("#a6e1f0")))
 			child.add_theme_color_override("font_color",Color.WHITE)
+			var glyph = ""
+			match child.text:
+				"Zıpla": glyph = '<path d="M16 26V6M7 15L16 6L25 15" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+				"Koş": glyph = '<path d="M3 9H17L12 16H26L17 25" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+				"Dünyalar": glyph = '<path d="M3 7L12 3L21 7L29 3V25L21 29L12 25L3 29Z" fill="#8bd3a0" stroke="#ffffff" stroke-width="2"/>'
+				"Çanta": glyph = '<rect x="5" y="9" width="22" height="20" rx="5" fill="#d99b51" stroke="#fff0c2" stroke-width="2"/><path d="M11 9V5H21V9M5 18H27" fill="none" stroke="#fff0c2" stroke-width="2"/>'
+				"Işık gücü": glyph = '<path d="M18 2L5 18H14L12 30L28 12H18Z" fill="#ffd35a"/>'
+				"Konuş / Görev": glyph = '<rect x="6" y="3" width="21" height="26" rx="3" fill="#ffe3a1"/><path d="M10 10H23M10 16H23M10 22H19" stroke="#805627" stroke-width="2"/>'
+			if glyph != "":
+				var icon_image = Image.new()
+				var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' + glyph + '</svg>'
+				if icon_image.load_svg_from_string(svg,1.25) == OK:
+					child.icon = ImageTexture.create_from_image(icon_image)
+					child.expand_icon = true
+					child.add_theme_constant_override("icon_max_width",36)
+					child.add_theme_constant_override("h_separation",8)
 		_style_game_controls(child)
 
 func _setup_reward_sound():
