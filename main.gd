@@ -898,6 +898,8 @@ func _travel_world(index: int):
 	shape.shape.size = Vector3(56,1,56)
 	ground.add_child(shape)
 	_decorate_world(index,tint)
+	if index == 1:
+		_build_forest_detail(ground)
 	for i in range(18):
 		var at = Vector3(sin(i*2.4)*18,1,cos(i*2.4)*18)
 		if index >= 4 and index <= 7:
@@ -1314,3 +1316,62 @@ func _setup_adventure_music():
 	adventure_music.stream = wav
 	adventure_music.volume_db = -8.0
 	adventure_music.play()
+
+func _forest_mesh(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
+	var item = MeshInstance3D.new()
+	item.mesh = mesh
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.9
+	item.material_override = mat
+	parent.add_child(item)
+	item.position = at
+	return item
+
+func _build_forest_detail(ground: StaticBody3D):
+	var surface = ground.get_child(0) as MeshInstance3D
+	if surface != null:
+		var mat = StandardMaterial3D.new()
+		mat.albedo_color = Color(0.47,0.65,0.31)
+		var noise = FastNoiseLite.new()
+		noise.frequency = 0.08
+		var tex = NoiseTexture2D.new()
+		tex.width = 512
+		tex.height = 512
+		tex.noise = noise
+		tex.seamless = true
+		var ramp = Gradient.new()
+		ramp.colors = PackedColorArray([Color(0.35,0.48,0.25),Color(0.85,0.92,0.58)])
+		tex.color_ramp = ramp
+		mat.albedo_texture = tex
+		mat.uv1_scale = Vector3(14,14,14)
+		surface.material_override = mat
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 5401
+	for i in range(44):
+		var angle = float(i)*TAU/44.0
+		var radius = rng.randf_range(20.0,26.0)
+		var at = Vector3(cos(angle)*radius,0,sin(angle)*radius)
+		var height = rng.randf_range(4.0,7.0)
+		var trunk = CylinderMesh.new()
+		trunk.top_radius = 0.16
+		trunk.bottom_radius = 0.43
+		trunk.height = height
+		_forest_mesh(world_zone,trunk,at+Vector3.UP*height*0.5,Color(0.33,0.19,0.10))
+		for j in range(3):
+			var crown = CylinderMesh.new()
+			crown.top_radius = 0.04
+			crown.bottom_radius = 2.0-float(j)*0.4
+			crown.height = 2.6
+			_forest_mesh(world_zone,crown,at+Vector3.UP*(height-1.0+float(j)*1.2),Color(0.12,0.38+float(j)*0.08,0.20))
+	for i in range(70):
+		var at = Vector3(rng.randf_range(-24,24),0,rng.randf_range(-24,24))
+		if at.length() < 4.0:
+			continue
+		var rock = SphereMesh.new()
+		rock.radial_segments = 7
+		rock.rings = 4
+		var item = _forest_mesh(world_zone,rock,at,Color(0.36,0.43,0.35))
+		item.scale = Vector3(rng.randf_range(0.4,1.5),0.35,rng.randf_range(0.4,1.4))
+		item.rotation.y = rng.randf_range(0,TAU)
+	print("FOREST_DETAIL_READY")
