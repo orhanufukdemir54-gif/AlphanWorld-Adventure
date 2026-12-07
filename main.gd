@@ -211,6 +211,7 @@ func _ready():
 	_upgrade_neighborhood_streets()
 	_build_school()
 	_spawn_living_neighborhood()
+	_spawn_ambient_traffic()
 	var drive = Button.new()
 	drive.text = "Araç"
 	drive.position = Vector2(460,590)
@@ -895,9 +896,10 @@ func _physics_process(delta):
 					status.text = "Tebrikler Alphan! Hayal Evreninin bütün ışıklarını buldun!"
 	patrol_time += delta
 	_update_living_neighborhood(delta)
+	_update_ambient_traffic(delta)
 	if mother != null and father != null:
-		mother.position = Vector3(-3,1,-3)
-		father.position = Vector3(3,1,-3)
+		mother.position = Vector3(-2.5 + sin(patrol_time * 0.4) * 0.35,1,-3.4)
+		father.position = Vector3(2.1 + sin(patrol_time * 0.35) * 0.3,1,-3.4)
 		if world_index == 0:
 			for parent in [mother,father]:
 				var offset = hero.position-parent.position
@@ -2118,3 +2120,52 @@ func _update_living_neighborhood(delta: float):
 		var parts: Array = entry["parts"]
 		for j in range(parts.size()):
 			parts[j].rotation.x = sin(patrol_time * 7.0 + j * PI * 0.5) * 0.32
+
+var ambient_traffic: Array[Dictionary] = []
+
+func _spawn_ambient_traffic():
+	for i in range(2):
+		var vehicle := Node3D.new()
+		add_child(vehicle)
+		var tint := Color("#537c9b") if i == 0 else Color("#c8b9a0")
+		_rounded(vehicle, Vector3(0,0.48,0), Vector3(1.35,0.65,2.5), tint)
+		_rounded(vehicle, Vector3(0,0.91,0.1), Vector3(1.1,0.6,1.35), Color("#394e60"))
+		_rounded(vehicle, Vector3(0,1.15,0.1), Vector3(1.05,0.14,1.0), tint)
+		for x in [-0.66,0.66]:
+			for z in [-0.82,0.82]:
+				var wheel := MeshInstance3D.new()
+				var tire := CylinderMesh.new()
+				tire.top_radius = 0.29
+				tire.bottom_radius = 0.29
+				tire.height = 0.18
+				tire.radial_segments = 16
+				wheel.mesh = tire
+				var rubber := StandardMaterial3D.new()
+				rubber.albedo_color = Color("#24272b")
+				wheel.material_override = rubber
+				vehicle.add_child(wheel)
+				wheel.position = Vector3(x,0.3,z)
+				wheel.rotation.z = PI/2
+			_part(vehicle,Vector3(x*0.75,0.48,-1.15),Vector3(0.24,0.15,0.12),Color("#fff2cb"))
+			_part(vehicle,Vector3(x*0.75,0.48,1.15),Vector3(0.24,0.15,0.12),Color("#a92e32"))
+		ambient_traffic.append({"node":vehicle,"z":-17.0 + i*30.0,"lane":5.0 if i==0 else -5.0,"direction":1.0 if i==0 else -1.0})
+
+func _update_ambient_traffic(delta: float):
+	for entry in ambient_traffic:
+		var vehicle: Node3D = entry["node"]
+		vehicle.visible = world_index == 0
+		if not vehicle.visible:
+			continue
+		var direction: float = entry["direction"]
+		var z: float = entry["z"]
+		var lane: float = entry["lane"]
+		var blocked := absf(hero.position.x-lane)<1.7 and absf(hero.position.z-z)<3.5
+		if not blocked:
+			z += direction * delta * 2.2
+		if z > 20.0:
+			z = -20.0
+		elif z < -20.0:
+			z = 20.0
+		entry["z"] = z
+		vehicle.position = Vector3(lane,0.12,z)
+		vehicle.rotation.y = PI if direction > 0 else 0.0
