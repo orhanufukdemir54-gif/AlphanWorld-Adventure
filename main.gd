@@ -208,6 +208,7 @@ func _ready():
 	_build_park()
 	_build_transport()
 	_detail_neighborhood()
+	_upgrade_neighborhood_streets()
 	_build_school()
 	var drive = Button.new()
 	drive.text = "Araç"
@@ -2050,3 +2051,27 @@ func _build_home_living_annex():
 		_room_prop(Vector3(3.4, 1.02, z), Vector3(0.35, 0.035, 0.28), Color("#25282b"))
 	_box(Vector3(3.45, 0.9, -0.75), Vector3(0.8, 1.8, 0.7), Color("#e7ebed"))
 	_room_prop(Vector3(3.01, 1.12, -0.75), Vector3(0.055, 0.45, 0.06), Color("#68757b"))
+
+func _upgrade_neighborhood_streets():
+	var asphalt := _home_surface("plaster", Color("#555b60"))
+	var pavement := _home_surface("plaster", Color("#b7b1a6"))
+	# Keep the home entrance and central walking route clear.
+	for side in [-1, 1]:
+		var x := float(side) * 5.0
+		var road := _room_prop(Vector3(x, 0.075, 4), Vector3(2.5, 0.04, 40), Color.WHITE)
+		road.material_override = asphalt
+		var walk := _room_prop(Vector3(float(side) * 6.65, 0.12, 4), Vector3(0.75, 0.12, 40), Color.WHITE)
+		walk.material_override = pavement
+		for i in range(20):
+			_room_prop(Vector3(float(side) * 6.23, 0.14, -15.5 + i * 2), Vector3(0.13, 0.12, 1.96), Color("#d2cec4"))
+	for i in range(6):
+		var x := -8.0 if i % 2 == 0 else 8.0
+		var z := -12.0 + i * 4.0
+		for offset in [-1.25, 1.25]:
+			_room_prop(Vector3(x + offset, 1.3, z + 2.18), Vector3(1.05, 0.09, 0.25), Color("#d7c5a8"))
+			_room_prop(Vector3(x + offset, 1.8, z + 2.18), Vector3(0.045, 0.78, 0.04), Color("#e8e0d4"))
+		for offset in [-1.85, 1.85]:
+			_room_prop(Vector3(x + offset, 1.5, z + 2.14), Vector3(0.13, 2.9, 0.12), Color("#79563e"))
+		_room_prop(Vector3(x, 2.8, z + 2.14), Vector3(3.9, 0.14, 0.13), Color("#79563e"))
+	for i in range(6):
+		_room_prop(Vector3(5, 0.105, 5 + i * 0.32), Vector3(2.1, 0.015, 0.15), Color("#e9e5da"))
