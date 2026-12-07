@@ -66,12 +66,24 @@ var driving := false
 var limbs: Array[Node3D] = []
 var learned := false
 var lesson_index := 0
+var school_quiz: ConfirmationDialog
+var school_review := 0
 var lessons := [
 	["Matematik", "24 taş gerekiyor. 6 taşlık kaç paket almalıyız?", "4 paket", "3 paket", "24 ÷ 6 = 4"],
 	["Fen", "Lambanın yanması için devre nasıl olmalı?", "Kapalı devre", "Açık devre", "Kapalı devrede akım dolaşır."],
 	["İngilizce", "Bıdık su istiyor. İngilizce su nedir?", "Water", "Milk", "Water = su."],
 	["Hayat bilgisi", "Nereden karşıya geçmeliyiz?", "Yaya geçidi", "Araçların arasından", "Güvenli geçiş için yaya geçidini kullan."],
-	["Türkçe", "Mutlu kelimesinin eş anlamlısı nedir?", "Sevinçli", "Üzgün", "Mutlu ve sevinçli yakın anlamlıdır."]
+	["Türkçe", "Mutlu kelimesinin eş anlamlısı nedir?", "Sevinçli", "Üzgün", "Mutlu ve sevinçli yakın anlamlıdır."],
+	["Matematik", "36 kitabı 4 rafa eşit dağıt. Her rafta kaç kitap olur?", "9", "8", "36 ÷ 4 = 9."],
+	["Fen", "Buz ısındığında ne olur?", "Erir", "Donar", "Buz ısı alarak sıvı suya dönüşür."],
+	["İngilizce", "Kütüphanede kitap arıyorsun. Kitap İngilizce nedir?", "Book", "Chair", "Book = kitap."],
+	["Sosyal bilgiler", "Bir arkadaşın konuşurken ne yapmalısın?", "Dinlemeliyim", "Sözünü kesmeliyim", "Dinlemek karşılıklı saygıyı gösterir."],
+	["Matematik", "Bir saatin dörtte biri kaç dakikadır?", "15", "25", "60 ÷ 4 = 15 dakika."],
+	["Fen", "Bitkiler büyümek için hangisine ihtiyaç duyar?", "Su ve ışık", "Plastik", "Bitkiler su ve ışığa ihtiyaç duyar."],
+	["Türkçe", "Hangisi soru cümlesidir?", "Nereye gidiyorsun?", "Okula gidiyorum.", "Soru cümlesi soru işaretiyle biter."],
+	["İngilizce", "I am happy ne demektir?", "Mutluyum", "Yorgunum", "Happy = mutlu."],
+	["Matematik", "125 + 275 kaç eder?", "400", "350", "125 + 275 = 400."],
+	["Sosyal bilgiler", "Atıkları geri dönüşüm için nasıl ayırırız?", "Türlerine göre", "Hepsini karıştırarak", "Kağıt, cam ve plastik ayrı toplanabilir."]
 ]
 var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
@@ -527,6 +539,10 @@ func _jump():
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if world_index == 0 and not driving and hero.position.distance_to(Vector3(0, 0, 20)) < 4.0:
+		axis = Vector2.ZERO
+		_open_lesson()
+		return
 	if world_index == 0 and hero.position.distance_to(Vector3(-2.8, 0, -5.2)) < 1.8:
 		_open_room_preferences()
 		return
@@ -572,34 +588,54 @@ func _family_action(action: StringName):
 	else:
 		status.text = "Aile görevi: Bıdık'a mama ver veya onunla oyna."
 func _open_lesson():
-	if learned:
+	if is_instance_valid(school_quiz):
 		return
-	var quiz = ConfirmationDialog.new()
+	var review := learned
+	var index := school_review % lessons.size() if review else lesson_index
+	var lesson: Array = lessons[index]
+	var quiz := ConfirmationDialog.new()
+	school_quiz = quiz
 	_apply_dialog_theme(quiz)
-	var lesson = lessons[lesson_index]
-	quiz.title = lesson[0]
+	quiz.title = "%s • %s" % [lesson[0], "Tekrar" if review else "%d/%d" % [index + 1, lessons.size()]]
 	quiz.dialog_text = lesson[1]
-	var correct_first = lesson_index % 2 == 0
+	var correct_first := (randi() % 2) == 0
 	quiz.ok_button_text = lesson[2] if correct_first else lesson[3]
 	quiz.cancel_button_text = "Kapat"
-	quiz.add_button(lesson[3] if correct_first else lesson[2],true,"other")
+	quiz.add_button(lesson[3] if correct_first else lesson[2], true, "other")
 	add_child(quiz)
-	quiz.confirmed.connect(func(): _answer(correct_first, quiz))
-	quiz.custom_action.connect(func(_action): _answer(not correct_first, quiz))
+	quiz.confirmed.connect(func(): _school_answer(correct_first, index, review, quiz))
+	quiz.custom_action.connect(func(_action): _school_answer(not correct_first, index, review, quiz))
 	quiz.canceled.connect(func(): quiz.queue_free())
-	quiz.popup_centered(Vector2i(620,250))
-func _answer(correct: bool, quiz: ConfirmationDialog):
-	var explanation = str(lessons[lesson_index][4])
+	quiz.popup_centered(Vector2i(620, 300))
+
+func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationDialog):
+	if quiz.is_queued_for_deletion():
+		return
+	quiz.queue_free()
+	var explanation := str(lessons[index][4])
 	if correct:
 		_play_reward_sound()
-		adventure_xp += 25
-		lesson_index += 1
-		learned = lesson_index >= lessons.size()
+		if review:
+			school_review += 1
+		elif index == lesson_index:
+			adventure_xp += 25
+			lesson_index += 1
+			learned = lesson_index >= lessons.size()
+			_save_progress()
 		status.text = "Doğru! " + explanation
-		_save_progress()
+		if learned and not review:
+			status.text += " • Bilgi kahramanı!"
 	else:
-		status.text = "İpucu: " + explanation
-	quiz.queue_free()
+		status.text = "Tekrar dene! " + explanation
+	var feedback := AcceptDialog.new()
+	_apply_dialog_theme(feedback)
+	feedback.title = "Harika!" if correct else "Bir ipucu"
+	feedback.dialog_text = status.text
+	feedback.ok_button_text = "Devam"
+	add_child(feedback)
+	feedback.confirmed.connect(func(): feedback.queue_free())
+	feedback.canceled.connect(func(): feedback.queue_free())
+	feedback.popup_centered(Vector2i(620, 260))
 func _save_progress():
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
@@ -665,7 +701,7 @@ func _update_world(delta: float):
 	atmosphere.environment.ambient_light_energy = 0.25+light*0.65
 	pet_hunger = minf(100,pet_hunger+delta*0.12)
 	pet_energy = maxf(0,pet_energy-delta*0.06)
-	world_info.text = "%02d:%02d • Tokluk %d%%\nEnerji %d%% • Eğitim %d/5" % [int(world_clock),int(fmod(world_clock,1.0)*60),int(100-pet_hunger),int(pet_energy),lesson_index]
+	world_info.text = "%02d:%02d • Tokluk %d%%\nEnerji %d%% • Eğitim %d/%d" % [int(world_clock),int(fmod(world_clock,1.0)*60),int(100-pet_hunger),int(pet_energy),lesson_index,lessons.size()]
 func _build_transport():
 	_box(Vector3(-5,0.06,0),Vector3(3,0.12,45),Color.DIM_GRAY)
 	for i in range(15):
@@ -753,6 +789,13 @@ func _build_school():
 			_room_prop(Vector3(x,0.72,z-0.8),Vector3(0.55,0.55,0.08),Color("#9e7951"))
 	var sign := Label3D.new()
 	sign.text = "FATİH İLKOKULU"
+	var learning_sign := Label3D.new()
+	learning_sign.text = "Öğrenme merkezi • Yaklaş ve konuş"
+	learning_sign.font_size = 48
+	learning_sign.pixel_size = 0.009
+	learning_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(learning_sign)
+	learning_sign.position = Vector3(0, 2.8, 20)
 	sign.font_size = 64
 	sign.pixel_size = 0.012
 	add_child(sign)
