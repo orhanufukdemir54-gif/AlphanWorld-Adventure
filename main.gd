@@ -259,7 +259,7 @@ func _show_menu():
 		var button = Button.new()
 		button.text = title
 		button.custom_minimum_size.y = 64
-		button.add_theme_font_size_override("font_size",26)
+		button.add_theme_font_size_override("font_size",20)
 		var style = StyleBoxFlat.new()
 		style.bg_color = Color(0.10,0.19,0.30)
 		style.set_corner_radius_all(12)
@@ -1199,9 +1199,9 @@ func _pose_gait(amount: float, speed: float, delta: float):
 
 func _upgrade_hud(hud: CanvasLayer):
 	_style_game_controls(hud)
-	_hud_card(profile_label,Vector2(18,18),Vector2(310,48),24,Color("#fff0b0"))
-	_hud_card(status,Vector2(365,18),Vector2(530,64),27,Color.WHITE)
-	_hud_card(world_info,Vector2(18,112),Vector2(310,72),24,Color("#e2efff"))
+	_hud_card(profile_label,Vector2(18,18),Vector2(310,48),22,Color("#fff0b0"))
+	_hud_card(status,Vector2(365,18),Vector2(530,64),22,Color.WHITE)
+	_hud_card(world_info,Vector2(18,112),Vector2(310,72),20,Color("#e2efff"))
 	status.text = "Alphan ve Bıdık"
 	var xp = ProgressBar.new()
 	hud.add_child(xp)
@@ -1265,13 +1265,18 @@ func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption
 	button.add_theme_font_size_override("font_size",26)
 	button.add_theme_constant_override("icon_max_width",40)
 	button.add_theme_constant_override("h_separation",10)
-	var base = Color("#343c72")
+	var base = Color("#24394d")
 	if caption == "Zıpla" or caption == "Harita":
-		base = Color("#176d9b")
+		base = Color("#246b79")
 	elif caption == "Güç":
-		base = Color("#7950ad")
+		base = Color("#67538b")
 	_apply_premium_button(button,base)
 	button.size = dimensions
+	if caption in ["Harita","Çanta","Menü","Görevler","Güç","Araç","Bıdık","Konuş"]:
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.add_theme_constant_override("icon_max_width",30)
+		button.add_theme_constant_override("h_separation",4)
 
 func _apply_premium_button(button: Button, base: Color):
 	for state in ["normal","hover","pressed","disabled"]:
@@ -1282,7 +1287,7 @@ func _apply_premium_button(button: Button, base: Color):
 			tint = base.darkened(0.25)
 		elif state == "disabled":
 			tint = base.darkened(0.5)
-		var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96"><defs><linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#'+tint.lightened(0.28).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.4).to_html(false)+'"/></linearGradient></defs><rect x="3" y="7" width="186" height="86" rx="24" fill="#10192e"/><rect x="3" y="2" width="186" height="84" rx="24" fill="url(#g)" stroke="#b98335" stroke-width="4"/><rect x="8" y="7" width="176" height="74" rx="19" fill="none" stroke="#ffe3a0" stroke-width="2"/><path d="M25 12H167" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></svg>'
+		var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96"><defs><linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#'+tint.lightened(0.28).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.4).to_html(false)+'"/></linearGradient></defs><rect x="3" y="7" width="186" height="86" rx="24" fill="#10192e"/><rect x="3" y="2" width="186" height="84" rx="24" fill="url(#g)" stroke="#91b3c4" stroke-opacity=".65" stroke-width="2"/><rect x="8" y="7" width="176" height="74" rx="19" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="1"/><path d="M25 12H167" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></svg>'
 		var img = Image.new()
 		if img.load_svg_from_string(svg) == OK:
 			var style = StyleBoxTexture.new()
@@ -1292,7 +1297,7 @@ func _apply_premium_button(button: Button, base: Color):
 				style.set_content_margin(side,8.0)
 			button.add_theme_stylebox_override(state,style)
 	button.add_theme_color_override("font_outline_color",Color("#10172c"))
-	button.add_theme_constant_override("outline_size",3)
+	button.add_theme_constant_override("outline_size",1)
 
 func _game_panel(tint: Color, edge: Color) -> StyleBoxFlat:
 	var skin = StyleBoxFlat.new()
@@ -1301,8 +1306,8 @@ func _game_panel(tint: Color, edge: Color) -> StyleBoxFlat:
 	skin.shadow_size = 5
 	skin.shadow_offset = Vector2(0,3)
 	skin.border_color = edge
-	skin.set_border_width_all(3)
-	skin.set_corner_radius_all(16)
+	skin.set_border_width_all(1)
+	skin.set_corner_radius_all(12)
 	skin.content_margin_left = 14
 	skin.content_margin_right = 14
 	skin.content_margin_top = 6
@@ -1316,12 +1321,12 @@ func _hud_card(item: Label, at: Vector2, dimensions: Vector2, font_size: int, ti
 	host.add_child(panel)
 	panel.position = at
 	panel.custom_minimum_size = dimensions
-	panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40ed"),Color("#e8b84b")))
+	panel.add_theme_stylebox_override("panel",_game_panel(Color("#142536e8"),Color("#66869a")))
 	item.reparent(panel,false)
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	item.add_theme_font_size_override("font_size",font_size)
 	item.add_theme_color_override("font_color",tint)
-	item.add_theme_constant_override("outline_size",3)
+	item.add_theme_constant_override("outline_size",1)
 	item.add_theme_color_override("font_outline_color",Color("#101827"))
 	item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1736,7 +1741,7 @@ func _reward_card_label(parent: VBoxContainer, value: String, font_size: int, ti
 
 func _apply_dialog_theme(dialog: Window):
 	var skin = Theme.new()
-	skin.default_font_size = 30
+	skin.default_font_size = 24
 	skin.set_stylebox("panel","AcceptDialog",_game_panel(Color("#192a48"),Color("#e8b84b")))
 	skin.set_stylebox("embedded_border","Window",_game_panel(Color("#192a48"),Color("#e8b84b")))
 	skin.set_color("title_color","Window",Color("#fff0b0"))
@@ -1752,7 +1757,7 @@ func _apply_dialog_theme(dialog: Window):
 		dialog.get_ok_button().custom_minimum_size = Vector2(200,64)
 		_apply_premium_button(dialog.get_ok_button(),Color("#23785e"))
 		var message_label = dialog.get_label()
-		message_label.add_theme_font_size_override("font_size",30)
+		message_label.add_theme_font_size_override("font_size",24)
 		message_label.add_theme_constant_override("line_spacing",8)
 
 func _build_cottage_finish():
