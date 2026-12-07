@@ -2042,11 +2042,36 @@ func _soft_furniture(at: Vector3, dimensions: Vector3, tint: Color):
 
 func _build_furniture_detail():
 	# Keep the existing walkable floor and furniture collision.
-	_soft_furniture(Vector3(-2, 0.96, -8), Vector3(1.94, 0.25, 0.96), Color("#e8e1d5"))
-	_soft_furniture(Vector3(-2.65, 1.10, -8), Vector3(0.52, 0.20, 0.75), Color("#fff5e4"))
-	_room_prop(Vector3(-1.65, 1.04, -8), Vector3(1.15, 0.08, 0.94), Color("#648eaa"))
+	_premium_round_part(Vector3(-2, 0.96, -8), Vector3(1.94, 0.25, 0.96), 0.11, Color("#e8e1d5"))
+	_premium_round_part(Vector3(-2.65, 1.10, -8), Vector3(0.52, 0.20, 0.75), 0.095, Color("#fff5e4"))
+	_premium_round_part(Vector3(-1.65, 1.08, -8), Vector3(1.15, 0.14, 0.96), 0.065, Color("#648eaa"))
 	for i in range(8):
-		_room_prop(Vector3(-2.15 + i * 0.14, 1.09, -8), Vector3(0.025, 0.015, 0.9), Color("#a7c3d1"))
+		_room_prop(Vector3(-2.15 + i * 0.14, 1.155, -8), Vector3(0.018, 0.009, 0.83), Color("#a7c3d1"))
+	_premium_round_part(Vector3(-3.05, 1.12, -8), Vector3(0.13, 0.95, 1.12), 0.055, Color("#857264"))
+	# Compact reading lamp and storage beside the bed.
+	_premium_round_part(Vector3(-3.18, 0.46, -6.95), Vector3(0.62, 0.64, 0.58), 0.045, Color("#a88c6e"))
+	for y in [0.35, 0.60]:
+		_room_prop(Vector3(-2.855, y, -6.95), Vector3(0.035, 0.20, 0.49), Color("#d5bda0"))
+		_room_prop(Vector3(-2.82, y, -6.95), Vector3(0.04, 0.035, 0.16), Color("#665548"))
+	_room_prop(Vector3(-3.18, 0.89, -6.95), Vector3(0.045, 0.25, 0.045), Color("#77624c"))
+	var shade := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.12
+	cone.bottom_radius = 0.22
+	cone.height = 0.23
+	shade.mesh = cone
+	var shade_mat := StandardMaterial3D.new()
+	shade_mat.albedo_color = Color("#f4dcb3")
+	shade.material_override = shade_mat
+	add_child(shade)
+	shade.position = Vector3(-3.18, 1.10, -6.95)
+	# Workshop storage trays with visible brick colors.
+	for i in range(3):
+		var z := -8.48 + float(i) * 0.32
+		_premium_round_part(Vector3(2.48, 0.87, z), Vector3(0.30, 0.12, 0.26), 0.035, Color("#687d91"))
+		for j in range(3):
+			var brick_color: Color = [Color("#e3b447"), Color("#d96857"), Color("#559a83")][(i + j) % 3]
+			_room_prop(Vector3(2.39 + float(j) * 0.09, 0.95, z), Vector3(0.075, 0.055, 0.14), brick_color)
 	for x in [1.4, 2.6]:
 		for z in [-8.45, -7.55]:
 			_room_prop(Vector3(x, 0.33, z), Vector3(0.09, 0.48, 0.09), Color("#745238"))
