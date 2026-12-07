@@ -776,7 +776,8 @@ func _physics_process(delta):
 			_update_mission()
 		else:
 			mission_marker.visible = false
-			mission_label.text = world_tasks[world_index] + " • %d/6" % (6-world_rewards.size())
+			var total = 3 if world_index == 1 else 6
+			mission_label.text = ("SEVİYE 1 • Işıkları topla" if world_index == 1 else world_tasks[world_index]) + " • %d/%d" % [total-world_rewards.size(),total]
 	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog) or is_instance_valid(challenge_dialog):
 		return
 	if hero == null or cam == null:
@@ -847,6 +848,9 @@ func _physics_process(delta):
 			world_rewards.erase(reward)
 			reward.queue_free()
 			if world_rewards.is_empty():
+				if world_index == 1:
+					_finish_level_one.call_deferred()
+					break
 				if not world_completed.has(world_index):
 					_open_world_challenge()
 				status.text = "Bir kayıp ışık bulundu! %d/8" % world_completed.size()
@@ -964,10 +968,10 @@ func _travel_world(index: int):
 	cat.position = Vector3(1,50,1)
 	cam.position = hero.position+Vector3(0,4,8)
 	status.text = destinations[index]+" • Keşif alanı"
-	for i in range(6):
+	for i in range(3 if index == 1 else 6):
 		var reward = Node3D.new()
 		world_zone.add_child(reward)
-		reward.position = Vector3(sin(i*2.4)*10,0.8,cos(i*2.4)*10)
+		reward.position = Vector3(0,0.8,-3.0-float(i)*3.0) if index == 1 else Vector3(sin(i*2.4)*10,0.8,cos(i*2.4)*10)
 		var crystal = MeshInstance3D.new()
 		var gem = SphereMesh.new()
 		gem.radial_segments = 6
@@ -1515,3 +1519,27 @@ func _update_family_presence(delta: float):
 		family_bubble_time -= delta
 		if family_bubble_time <= 0 and is_instance_valid(family_bubble):
 			family_bubble.queue_free()
+
+
+func _finish_level_one():
+	if world_index != 1 or is_instance_valid(reward_dialog):
+		return
+	axis = Vector2.ZERO
+	finger = -1
+	camera_finger = -1
+	if not world_completed.has(1):
+		world_completed.append(1)
+		adventure_xp += 100
+		_save_progress()
+	_travel_world(0)
+	_play_reward_sound()
+	reward_dialog = AcceptDialog.new()
+	reward_dialog.title = "SEVİYE 1 TAMAMLANDI!"
+	reward_dialog.dialog_text = "Harikasın Alphan!\n3 / 3 ışık toplandı\nOrman rozeti kazanıldı\n+100 XP • Seviye 2 açıldı\nBıdık ile eve döndün!"
+	reward_dialog.get_label().add_theme_font_size_override("font_size",36)
+	reward_dialog.ok_button_text = "Evime dön"
+	reward_dialog.get_ok_button().add_theme_font_size_override("font_size",30)
+	add_child(reward_dialog)
+	reward_dialog.confirmed.connect(_close_reward)
+	reward_dialog.canceled.connect(_close_reward)
+	reward_dialog.popup_centered(Vector2i(800,460))
