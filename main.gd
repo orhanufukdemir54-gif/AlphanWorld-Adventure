@@ -2064,14 +2064,7 @@ func _build_home_living_annex():
 	floor.material_override = floor_mat
 	_box(Vector3(-3.95, 1.45, -2.1), Vector3(0.16, 2.9, 3.6), Color("#e5d8c8"))
 	_box(Vector3(3.95, 1.45, -2.1), Vector3(0.16, 2.9, 3.6), Color("#e5d8c8"))
-	# Living room sofa, separate cushions and low coffee table.
-	_box(Vector3(-3.15, 0.36, -2.2), Vector3(1.05, 0.58, 2.3), Color("#6d8585"))
-	_box(Vector3(-3.62, 0.95, -2.2), Vector3(0.23, 0.85, 2.3), Color("#6d8585"))
-	for z in [-2.85, -2.2, -1.55]:
-		_soft_furniture(Vector3(-3.05, 0.7, z), Vector3(0.85, 0.22, 0.65), Color("#a5b9b3"))
-	_room_prop(Vector3(-1.85, 0.38, -2.2), Vector3(0.7, 0.10, 1.2), Color("#a47b55"))
-	for z in [-2.65, -1.75]:
-		_room_prop(Vector3(-1.85, 0.2, z), Vector3(0.1, 0.35, 0.1), Color("#795a40"))
+	_premium_sofa()
 	# Kitchen counter, sink, hob and refrigerator.
 	_box(Vector3(3.4, 0.48, -2.5), Vector3(0.9, 0.9, 2.4), Color("#d9d2c3"))
 	_room_prop(Vector3(3.4, 0.96, -2.5), Vector3(0.98, 0.08, 2.45), Color("#555b60"))
@@ -2297,3 +2290,58 @@ func _setup_premium_map(hud: CanvasLayer):
 		if panel.visible:
 			map.queue_redraw()
 	)
+
+# Rounded upholstery mesh with smooth normals, independent collision.
+func _premium_round_part(pos: Vector3, dims: Vector3, radius: float, tint: Color) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	mesh.radial_segments = 32
+	mesh.rings = 16
+	var arrays := mesh.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var inner := dims * 0.5 - Vector3.ONE * radius
+	for i in range(verts.size()):
+		var n := normals[i]
+		var q := Vector3(signf(n.x), signf(n.y), signf(n.z))
+		verts[i] = q * inner + n * radius
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var surface := ArrayMesh.new()
+	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var part := MeshInstance3D.new()
+	part.mesh = surface
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.roughness = 0.86
+	part.material_override = mat
+	add_child(part)
+	part.position = pos
+
+func _premium_sofa() -> void:
+	# Layered upholstered sofa with separate arms, back and seat cushions.
+	var fabric := Color("#647c77")
+	var cushion := Color("#9aafa5")
+	_premium_round_part(Vector3(-3.18, 0.35, -2.2), Vector3(1.06, 0.36, 2.35), 0.12, fabric)
+	_premium_round_part(Vector3(-3.60, 0.81, -2.2), Vector3(0.28, 0.95, 2.35), 0.13, fabric)
+	for z in [-3.27, -1.13]:
+		_premium_round_part(Vector3(-3.15, 0.66, z), Vector3(1.05, 0.49, 0.25), 0.12, fabric)
+	for z in [-2.86, -2.2, -1.54]:
+		_premium_round_part(Vector3(-3.08, 0.58, z), Vector3(0.78, 0.23, 0.63), 0.105, cushion)
+		_premium_round_part(Vector3(-3.48, 0.94, z), Vector3(0.23, 0.59, 0.62), 0.105, cushion)
+	for x in [-3.55, -2.82]:
+		for z in [-3.12, -1.28]:
+			_room_prop(Vector3(x, 0.16, z), Vector3(0.09, 0.22, 0.09), Color("#44352a"))
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var bounds := BoxShape3D.new()
+	bounds.size = Vector3(1.06, 0.85, 2.35)
+	shape.shape = bounds
+	body.add_child(shape)
+	add_child(body)
+	body.position = Vector3(-3.18, 0.48, -2.2)
+	_premium_round_part(Vector3(-1.85, 0.43, -2.2), Vector3(0.76, 0.10, 1.24), 0.045, Color("#a47b55"))
+	for x in [-2.12, -1.58]:
+		for z in [-2.67, -1.73]:
+			_room_prop(Vector3(x, 0.25, z), Vector3(0.065, 0.35, 0.065), Color("#44352a"))
+	_room_prop(Vector3(-1.85, 0.49, -2.45), Vector3(0.23, 0.035, 0.31), Color("#d9b56c"))
