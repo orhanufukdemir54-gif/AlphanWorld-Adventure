@@ -84,7 +84,7 @@ func _ready():
 	sun.directional_shadow_max_distance = 45.0
 	sun.rotation_degrees = Vector3(-48,-35,0)
 	sun.light_color = Color(1.0,0.91,0.77)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.25
 	var env = WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_SKY
@@ -98,7 +98,12 @@ func _ready():
 	env.environment.background_color = Color.SKY_BLUE
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.72,0.82,1.0)
-	env.environment.ambient_light_energy = 0.65
+	env.environment.ambient_light_energy = 0.72
+	env.environment.fog_enabled = true
+	env.environment.fog_light_color = Color(0.72,0.80,0.89)
+	env.environment.fog_density = 0.003
+	env.environment.adjustment_enabled = true
+	env.environment.adjustment_saturation = 0.94
 	add_child(env)
 	atmosphere = env
 	var floor_body = StaticBody3D.new()
@@ -212,6 +217,7 @@ func _ready():
 	_build_school()
 	_spawn_living_neighborhood()
 	_spawn_ambient_traffic()
+	_build_premium_landscape()
 	var drive = Button.new()
 	drive.text = "Araç"
 	drive.position = Vector2(460,590)
@@ -1970,7 +1976,12 @@ func _return_to_home():
 	camera_focus_ready = false
 	status.text = "Evine hoş geldin Alphan!"
 
+var surface_cache: Dictionary = {}
+
 func _home_surface(kind: String, tint: Color) -> StandardMaterial3D:
+	var key := kind + tint.to_html()
+	if surface_cache.has(key):
+		return surface_cache[key] as StandardMaterial3D
 	var image := Image.create(256, 256, false, Image.FORMAT_RGB8)
 	var noise := FastNoiseLite.new()
 	noise.seed = 71
@@ -1992,6 +2003,7 @@ func _home_surface(kind: String, tint: Color) -> StandardMaterial3D:
 	mat.roughness = 0.72 if kind == "wood" else 0.94
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	surface_cache[key] = mat
 	return mat
 
 func _apply_home_surface_upgrade():
@@ -2169,3 +2181,45 @@ func _update_ambient_traffic(delta: float):
 		entry["z"] = z
 		vehicle.position = Vector3(lane,0.12,z)
 		vehicle.rotation.y = PI if direction > 0 else 0.0
+
+func _build_premium_landscape():
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 812
+	# Layered distant hills beyond the playable boundary.
+	for i in range(12):
+		var angle := float(i) * TAU / 12.0
+		var hill := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radial_segments = 24
+		mesh.rings = 12
+		hill.mesh = mesh
+		hill.scale = Vector3(rng.randf_range(20,32),rng.randf_range(8,15),rng.randf_range(18,26))
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#71877b").lerp(Color("#9daaa0"),rng.randf())
+		mat.roughness = 1.0
+		hill.material_override = mat
+		add_child(hill)
+		hill.position = Vector3(cos(angle)*48,-4,sin(angle)*48)
+	# Reusable instanced foliage, with no additional physics bodies.
+	var foliage := MultiMeshInstance3D.new()
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	var crown := SphereMesh.new()
+	crown.radial_segments = 12
+	crown.rings = 6
+	var leaves := StandardMaterial3D.new()
+	leaves.vertex_color_use_as_albedo = true
+	leaves.roughness = 1.0
+	crown.material = leaves
+	multi.mesh = crown
+	multi.instance_count = 96
+	for i in range(96):
+		var side := -1.0 if i%2==0 else 1.0
+		var x := side * rng.randf_range(17,26)
+		var z := rng.randf_range(-26,26)
+		var size := rng.randf_range(0.45,1.15)
+		multi.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3(size,size*0.8,size)),Vector3(x,size*0.35,z)))
+		multi.set_instance_color(i,Color("#416c38").lerp(Color("#8da35a"),rng.randf()))
+	foliage.multimesh = multi
+	add_child(foliage)
