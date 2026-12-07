@@ -1614,39 +1614,46 @@ func _show_level_one_card():
 	reward_dialog.title = "ALPHAN WORLD"
 	reward_dialog.ok_button_text = "EVİME DÖN"
 	var button = reward_dialog.get_ok_button()
-	button.custom_minimum_size = Vector2(440,64)
+	button.custom_minimum_size = Vector2(440,68)
 	button.add_theme_font_size_override("font_size",30)
-	var button_style = StyleBoxFlat.new()
-	button_style.bg_color = Color("#16865c")
-	button_style.set_corner_radius_all(18)
-	button.add_theme_stylebox_override("normal",button_style)
-	var panel = StyleBoxFlat.new()
-	panel.bg_color = Color("#142b40")
-	panel.border_color = Color("#e8b84b")
-	panel.set_border_width_all(3)
-	panel.set_corner_radius_all(24)
-	panel.content_margin_left = 30
-	panel.content_margin_right = 30
-	panel.content_margin_top = 18
-	panel.content_margin_bottom = 18
-	reward_dialog.add_theme_stylebox_override("panel",panel)
+	button.add_theme_stylebox_override("normal",_game_panel(Color("#16865c"),Color("#85ef9d")))
+	reward_dialog.add_theme_stylebox_override("panel",_game_panel(Color("#142b40"),Color("#e8b84b")))
 	var content = VBoxContainer.new()
-	content.custom_minimum_size = Vector2(720,420)
-	content.add_theme_constant_override("separation",8)
+	content.custom_minimum_size = Vector2(700,440)
+	content.add_theme_constant_override("separation",6)
 	reward_dialog.add_child(content)
-	_reward_card_label(content,"★   ★   ★",68,Color("#ffd35a"))
-	_reward_card_label(content,"SEVİYE 1 TAMAMLANDI!",40,Color.WHITE)
-	_reward_card_label(content,"Harikasın Alphan!",30,Color("#c4e4ff"))
-	_reward_card_label(content,"+100 XP",58,Color("#65e6a2"))
-	_reward_card_label(content,"ORMAN ROZETİ  •  3/3 IŞIK",28,Color("#ffd35a"))
-	_reward_card_label(content,"Seviye 2  •  Bıdık ile eve döndün",26,Color.WHITE)
+	var trophy = TextureRect.new()
+	trophy.custom_minimum_size = Vector2(110,110)
+	trophy.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	trophy.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	trophy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var art = Image.new()
+	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="60" fill="#29495b" stroke="#e8b84b" stroke-width="3"/><path d="M38 26H18V42Q18 62 43 62M90 26H110V42Q110 62 85 62" fill="none" stroke="#e8b84b" stroke-width="9"/><path d="M35 18H93V45Q93 74 64 79Q35 74 35 45Z" fill="#ffd35a" stroke="#fff0b0" stroke-width="3"/><path d="M64 78V96M46 100H82" stroke="#e8b84b" stroke-width="12" stroke-linecap="round"/><path d="M64 29L70 41L84 43L74 53L76 67L64 60L52 67L54 53L44 43L58 41Z" fill="#fff5cb"/></svg>'
+	if art.load_svg_from_string(svg) == OK:
+		trophy.texture = ImageTexture.create_from_image(art)
+	content.add_child(trophy)
+	_reward_card_label(content,"SEVİYE 1 TAMAMLANDI!",38,Color.WHITE)
+	var stars_row = HBoxContainer.new()
+	stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stars_row.add_theme_constant_override("separation",24)
+	content.add_child(stars_row)
+	for i in range(3):
+		var star = Label.new()
+		star.text = "★"
+		star.add_theme_font_size_override("font_size",58)
+		star.add_theme_color_override("font_color",Color("#ffd35a"))
+		stars_row.add_child(star)
+		star.modulate.a = 0.0
+		var reveal = create_tween()
+		reveal.tween_interval(0.15+float(i)*0.22)
+		reveal.tween_property(star,"modulate:a",1.0,0.22)
+	_reward_card_label(content,"+100 XP",54,Color("#65e6a2"))
+	_reward_card_label(content,"ORMAN ROZETİ   •   3/3 IŞIK",26,Color("#ffd35a"))
+	_reward_card_label(content,"Harikasın Alphan! Bıdık ile eve döndün.",25,Color.WHITE)
 	add_child(reward_dialog)
 	reward_dialog.confirmed.connect(_close_reward)
 	reward_dialog.canceled.connect(_close_reward)
-	reward_dialog.popup_centered(Vector2i(800,560))
-	content.modulate.a = 0.0
-	var tween = create_tween()
-	tween.tween_property(content,"modulate:a",1.0,0.45)
+	reward_dialog.popup_centered(Vector2i(800,600))
 
 func _reward_card_label(parent: VBoxContainer, value: String, font_size: int, tint: Color):
 	var item = Label.new()
