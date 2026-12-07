@@ -74,6 +74,8 @@ var lessons := [
 	["Türkçe", "Mutlu kelimesinin eş anlamlısı nedir?", "Sevinçli", "Üzgün", "Mutlu ve sevinçli yakın anlamlıdır."]
 ]
 var coins: Array[Node3D] = []
+var brick_workshop: CanvasLayer
+
 func _ready():
 	var sun = DirectionalLight3D.new()
 	add_child(sun)
@@ -192,6 +194,13 @@ func _ready():
 	world_info.add_theme_font_size_override("font_size",22)
 	hud.add_child(world_info)
 	_build_home()
+	brick_workshop = preload("res://my_life/brick_workshop.gd").new()
+	add_child(brick_workshop)
+	var workshop_sign := Label3D.new()
+	workshop_sign.text = "Tasarım Atölyesi\nKonuş / Görev"
+	workshop_sign.position = Vector3(2, 1.5, -8)
+	workshop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(workshop_sign)
 	_build_park()
 	_build_transport()
 	_detail_neighborhood()
@@ -479,6 +488,10 @@ func _jump():
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if world_index == 0 and hero.position.distance_to(Vector3(2, 0, -8)) < 2.0:
+		axis = Vector2.ZERO
+		brick_workshop.open()
+		return
 	if world_index != 0:
 		status.text = "Ailenle konuşmak için mahalleye dön."
 		return
