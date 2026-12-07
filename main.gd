@@ -34,7 +34,9 @@ var axis := Vector2.ZERO
 var finger := -1
 var camera_finger := -1
 var camera_yaw := 0.0
-var camera_distance := 8.0
+var camera_distance := 6.5
+var camera_focus := Vector3.ZERO
+var camera_focus_ready := false
 var stick_base: Panel
 var stick_knob: Panel
 var sprint := false
@@ -78,7 +80,9 @@ func _ready():
 	daylight = sun
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 45.0
-	sun.rotation_degrees = Vector3(-60,-30,0)
+	sun.rotation_degrees = Vector3(-48,-35,0)
+	sun.light_color = Color(1.0,0.91,0.77)
+	sun.light_energy = 1.15
 	var env = WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_SKY
@@ -91,7 +95,8 @@ func _ready():
 	env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment.background_color = Color.SKY_BLUE
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color.WHITE
+	env.environment.ambient_light_color = Color(0.72,0.82,1.0)
+	env.environment.ambient_light_energy = 0.65
 	add_child(env)
 	atmosphere = env
 	var floor_body = StaticBody3D.new()
@@ -129,6 +134,7 @@ func _ready():
 	collider.shape = CapsuleShape3D.new()
 	hero.add_child(collider)
 	cam = Camera3D.new()
+	cam.fov = 58.0
 	add_child(cam)
 	cam.current = true
 	cam.position = Vector3(0,5,8)
@@ -780,7 +786,7 @@ func _physics_process(delta):
 	power_time = maxf(0,power_time-delta)
 	var speed = 12.0 if power_time > 0 else (9.0 if driving or sprint else 5.0)
 	if is_instance_valid(profile_label):
-		profile_label.text = "Seviye %d | XP %d | Güç %s" % [1+int(adventure_xp/100.0),adventure_xp,"Hazır" if power_cooldown <= 0 else str(ceili(power_cooldown))+" sn"]
+		profile_label.text = "SV. %d  •  %d XP  •  Güç: %s" % [1+int(adventure_xp/100.0),adventure_xp,"Hazır" if power_cooldown <= 0 else str(ceili(power_cooldown))+" sn"]
 	movement = movement.rotated(-camera_yaw)
 	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
 	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
@@ -795,7 +801,7 @@ func _physics_process(delta):
 		walk_time += delta*12
 	else:
 		walk_time = 0
-	_update_hero_animation(movement.length(), speed, delta)
+	_update_hero_animation(Vector2(hero.velocity.x,hero.velocity.z).length()/maxf(speed,1.0), speed, delta)
 	for i in range(limbs.size()):
 		limbs[i].rotation.x = sin(walk_time + i*PI)*0.45 if movement.length()>0.1 else 0.0
 	hero.position.x = clampf(hero.position.x,-27,27)
@@ -855,8 +861,23 @@ func _physics_process(delta):
 				var offset = hero.position-parent.position
 				if offset.length()<5.0 and offset.length()>0.5:
 					parent.rotation.y = lerp_angle(parent.rotation.y,atan2(-offset.x,-offset.z),minf(delta*4,1))
-	cam.position = cam.position.lerp(hero.position+Vector3(0,4,camera_distance).rotated(Vector3.UP,camera_yaw),minf(delta*6,1))
-	cam.look_at(hero.position)
+	var focus = hero.global_position + Vector3.UP * 0.65
+	if not camera_focus_ready or camera_focus.distance_to(focus) > 12.0:
+		camera_focus = focus
+		camera_focus_ready = true
+	camera_focus = camera_focus.lerp(focus, 1.0-exp(-delta*9.0))
+	var wanted = camera_focus + Vector3(0,2.6,camera_distance).rotated(Vector3.UP,camera_yaw)
+	var ray = PhysicsRayQueryParameters3D.create(camera_focus,wanted)
+	ray.exclude = [hero.get_rid()]
+	var hit = get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		wanted = hit.position + hit.normal*0.25
+	if cam.global_position.distance_to(wanted) > 15.0:
+		cam.global_position = wanted
+	else:
+		cam.global_position = cam.global_position.lerp(wanted,1.0-exp(-delta*8.0))
+	if cam.global_position.distance_to(camera_focus) > 0.1:
+		cam.look_at(camera_focus)
 
 func _choose_world():
 	if is_instance_valid(world_dialog):
