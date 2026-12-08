@@ -660,7 +660,8 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 func _save_progress():
 	_refresh_story_quests()
 	var cfg = ConfigFile.new()
-	cfg.load("user://alphan_progress.cfg")
+	if cfg.load("user://alphan_progress.cfg") != OK:
+		cfg.load("user://alphan_progress.backup.cfg")
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
@@ -674,15 +675,24 @@ func _save_progress():
 	cfg.set_value("pet","hunger",pet_hunger)
 	cfg.set_value("pet","energy",pet_energy)
 	cfg.set_value("world","clock",world_clock)
-	cfg.save("user://alphan_progress.cfg")
+	cfg.set_value("meta","schema",2)
+	_write_safe_progress(cfg)
 func _load_progress():
 	var cfg = ConfigFile.new()
-	if cfg.load("user://alphan_progress.cfg") == OK:
+	var result := cfg.load("user://alphan_progress.cfg")
+	if result != OK:
+		result = cfg.load("user://alphan_progress.backup.cfg")
+	if result == OK:
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
 		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
 		school_review = maxi(0, int(cfg.get_value("school","review",0)))
-		world_completed.assign(cfg.get_value("progress","worlds",[]))
+		world_completed.clear()
+		var saved_worlds = cfg.get_value("progress","worlds",[])
+		if saved_worlds is Array:
+			for entry in saved_worlds:
+				if entry is int and entry >= 1 and entry <= 8 and not world_completed.has(entry):
+					world_completed.append(entry)
 		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
 		story_earned.assign(cfg.get_value("quests","earned",[]))
 		premium_outfit = clampi(int(cfg.get_value("premium","outfit",0)),0,4)
@@ -2828,3 +2838,23 @@ func _open_medal_center() -> void:
 	world_dialog.confirmed.connect(_close_adventure_journal)
 	world_dialog.canceled.connect(_close_adventure_journal)
 	world_dialog.popup_centered(Vector2i(690,500))
+
+func _write_safe_progress(cfg: ConfigFile) -> void:
+	const PRIMARY = "user://alphan_progress.cfg"
+	const BACKUP = "user://alphan_progress.backup.cfg"
+	const TEMP = "user://alphan_progress.tmp.cfg"
+	if cfg.save(TEMP) != OK:
+		push_warning("Progress temporary save failed")
+		return
+	var check := ConfigFile.new()
+	if check.load(TEMP) != OK:
+		push_warning("Progress verification failed")
+		return
+	var previous := ConfigFile.new()
+	if previous.load(PRIMARY) == OK:
+		if previous.save(BACKUP) != OK:
+			push_warning("Progress backup failed")
+			return
+	var result := DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP),ProjectSettings.globalize_path(PRIMARY))
+	if result != OK:
+		push_warning("Progress replacement failed; previous save retained")
