@@ -1,5 +1,9 @@
 name: Adventure Android
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches-ignore:
+      - 'pusula/android-upgrade-lab'
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-24.04
