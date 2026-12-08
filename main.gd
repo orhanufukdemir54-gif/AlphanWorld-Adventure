@@ -574,7 +574,7 @@ func _talk():
 	family_dialog = AcceptDialog.new()
 	_apply_dialog_theme(family_dialog)
 	family_dialog.title = parent_name
-	family_dialog.dialog_text = "Hoş geldin Alphan! Bıdık ile yeni maceralar keşfetmeye hazır mısın?"
+	family_dialog.dialog_text = _family_daily_message(parent_name)
 	family_dialog.ok_button_text = "Sohbeti bitir"
 	if not learned:
 		family_dialog.add_button("Birlikte öğrenelim",true,"lesson")
@@ -583,7 +583,7 @@ func _talk():
 	family_dialog.custom_action.connect(_family_action)
 	family_dialog.confirmed.connect(_close_family_dialog)
 	family_dialog.canceled.connect(_close_family_dialog)
-	family_dialog.popup_centered(Vector2i(620,260))
+	family_dialog.popup_centered(Vector2i(720,340))
 	family_visits += 1
 	_save_progress()
 func _close_family_dialog():
@@ -718,9 +718,13 @@ func _build_home():
 	sign.position = Vector3(0,3.5,-7)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 func _care_pet():
+	if pet_care_cooldown > 0.0:
+		status.text = "Bıdık biraz dinleniyor. Biraz sonra tekrar oyna."
+		return
 	if hero.position.distance_to(cat.position)>3:
 		status.text = "Bıdık'a yaklaş."
 		return
+	pet_care_cooldown = 4.0
 	if pet_hunger > 35:
 		pet_hunger = maxf(0,pet_hunger-35)
 		status.text = "Bıdık mamasını yedi."
@@ -736,6 +740,7 @@ func _care_pet():
 	status.text += " • Arkadaşlık %d%%" % pet_bond
 	_save_progress()
 func _update_world(delta: float):
+	pet_care_cooldown = maxf(0.0, pet_care_cooldown - delta)
 	_update_family_presence(delta)
 	_update_forest_animals(delta)
 	world_clock = fmod(world_clock+delta/45.0,24.0)
@@ -1948,7 +1953,7 @@ func _update_family_presence(delta: float):
 		return
 	var near_home = hero.position.distance_to(Vector3(0,1,-7)) < 5.0
 	mother.visible = near_home
-	father.visible = near_home and (learned or family_visits > 0)
+	father.visible = near_home
 	if family_bubble_time > 0:
 		family_bubble_time -= delta
 		if family_bubble_time <= 0 and is_instance_valid(family_bubble):
@@ -2867,3 +2872,15 @@ func _write_safe_progress(cfg: ConfigFile) -> void:
 	var result := DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP),ProjectSettings.globalize_path(PRIMARY))
 	if result != OK:
 		push_warning("Progress replacement failed; previous save retained")
+
+var pet_care_cooldown: float = 0.0
+
+func _family_daily_message(parent_name: String) -> String:
+	var greeting := "Günaydın Alphan!" if world_clock < 12.0 else ("İyi akşamlar Alphan!" if world_clock >= 18.0 else "Hoş geldin Alphan!")
+	if pet_hunger > 55.0:
+		return greeting + "\nBıdık acıkmış. Ona mama vermek ister misin?"
+	if lesson_index < lessons.size():
+		return greeting + "\nBugün yeni bir şey öğrenelim. Okulda %d ders seni bekliyor." % (lessons.size() - lesson_index)
+	if world_completed.size() < 8:
+		return greeting + "\nDerslerini tamamladın! Haritadan yeni bir macera seçebilirsin."
+	return greeting + "\nTüm maceraları tamamladın! Seninle gurur duyuyorum."
