@@ -2459,11 +2459,18 @@ func _setup_premium_map(hud: CanvasLayer):
 	panel.add_child(map)
 	map.draw.connect(func():
 		var center := Vector2(86,86)
-		map.draw_rect(Rect2(70,12,32,148),Color("#4b5d65"))
-		for x in [49.0,123.0]:
-			map.draw_line(Vector2(x,12),Vector2(x,160),Color("#84928e"),4)
-		map.draw_rect(Rect2(70,56,32,20),Color("#d0ad79"))
-		map.draw_rect(Rect2(65,122,42,20),Color("#87b5a5"))
+		if world_index == 0:
+			map.draw_rect(Rect2(70,12,32,148),Color("#4b5d65"))
+			for x in [49.0,123.0]:
+				map.draw_line(Vector2(x,12),Vector2(x,160),Color("#84928e"),4)
+			map.draw_rect(Rect2(70,56,32,20),Color("#d0ad79"))
+			map.draw_rect(Rect2(65,122,42,20),Color("#87b5a5"))
+		else:
+			map.draw_rect(Rect2(12,12,148,148),Color("#31534e"),false,2)
+			for reward in world_rewards:
+				if is_instance_valid(reward) and reward.visible and not reward.is_queued_for_deletion():
+					var p := (center + Vector2(reward.global_position.x,reward.global_position.z)*2.6).clamp(Vector2(8,8),Vector2(164,164))
+					map.draw_circle(p,3,Color("#79e8b1"))
 		if is_instance_valid(hero):
 			var point := center + Vector2(hero.position.x,hero.position.z)*2.6
 			point = point.clamp(Vector2(8,8),Vector2(164,164))
@@ -2475,13 +2482,23 @@ func _setup_premium_map(hud: CanvasLayer):
 			var heading := Vector2(-sin(hero.rotation.y),-cos(hero.rotation.y))
 			map.draw_line(point,point+heading*11,Color("#ffffff"),2)
 	)
+	var guide := Label.new()
+	guide.position = Vector2(1010,276)
+	guide.size = Vector2(242,58)
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide.add_theme_font_size_override("font_size",18)
+	guide.add_theme_color_override("font_color",Color("#ffd35a"))
+	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(guide)
 	var refresh := Timer.new()
 	refresh.wait_time = 0.15
 	refresh.autostart = true
 	hud.add_child(refresh)
 	refresh.timeout.connect(func():
-		panel.visible = world_index == 0 and not menu_open
+		panel.visible = not menu_open
+		guide.visible = panel.visible
 		if panel.visible:
+			guide.text = _premium_guidance()
 			map.queue_redraw()
 	)
 
@@ -2631,11 +2648,37 @@ func _brick_reward_count() -> int:
 	return count + story_earned.size() * 2
 
 func _premium_target() -> Vector3:
+	if world_index != 0:
+		var nearest := Vector3.ZERO
+		var distance := INF
+		for reward in world_rewards:
+			if is_instance_valid(reward) and reward.visible and not reward.is_queued_for_deletion():
+				var d := hero.global_position.distance_squared_to(reward.global_position)
+				if d < distance:
+					distance = d
+					nearest = reward.global_position
+		return nearest
 	if not story_earned.has("friend"):
-		return cat.position if is_instance_valid(cat) else Vector3(0,0,-7)
+		return cat.global_position if is_instance_valid(cat) else Vector3(0,0,-7)
 	if not story_earned.has("student") or not story_earned.has("scholar"):
-		return Vector3(0,0,-7)
+		return Vector3(2.8,1,22)
 	return Vector3.ZERO
+
+func _premium_guidance() -> String:
+	if world_index != 0:
+		return "Kalan parçalar: %d" % world_rewards.size() if world_rewards.size() > 0 else "Bölge görevini tamamla"
+	if not story_earned.has("friend"):
+		return "Bıdık ile ilgilen"
+	if not story_earned.has("student"):
+		return "Okula git"
+	if not story_earned.has("explorer"):
+		return "Haritadan Orman'ı seç"
+	if not story_earned.has("scholar"):
+		return "Okul derslerini tamamla"
+	for i in range(1,destinations.size()):
+		if not world_completed.has(i) and _region_open(i):
+			return "Keşfet: " + destinations[i]
+	return "Tüm dünyalar keşfedildi"
 
 const OUTFIT_NAMES = ["Klasik", "Orman Kaşifi", "Altın Yıldız", "Uzay Yolcusu", "Işık Muhafızı"]
 const OUTFIT_XP = [0,100,200,350,500]
