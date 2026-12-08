@@ -12,6 +12,9 @@ var layer_label: Label
 var erase := false
 var panel: PanelContainer
 var message: Label
+var stock_label: Label
+var reward_stock: int = 0
+const STARTER_STOCK = 96
 
 func _ready():
 	layer = 30
@@ -24,6 +27,9 @@ func _ready():
 	heading.text = "Alphan • Tasarım Atölyesi"
 	heading.add_theme_font_size_override("font_size", 24)
 	root.add_child(heading)
+	stock_label = Label.new()
+	stock_label.add_theme_font_size_override("font_size", 22)
+	root.add_child(stock_label)
 	var palette := HBoxContainer.new()
 	root.add_child(palette)
 	for i in range(COLORS.size()):
@@ -90,6 +96,8 @@ func _ready():
 	panel.hide()
 
 func open():
+	_read_adventure_rewards()
+	_refresh_stock()
 	panel.show()
 
 func _close():
@@ -109,8 +117,12 @@ func _paint(key: String):
 	if erase:
 		cells.erase(full_key)
 	else:
+		if not cells.has(full_key) and cells.size() >= _stock_capacity():
+			message.text = "Parçaların bitti! Macera görevlerini tamamla veya bir parçayı geri al."
+			return
 		cells[full_key] = selected
 	_refresh()
+	_save()
 
 func _refresh():
 	for key in buttons:
@@ -127,6 +139,7 @@ func _refresh():
 		b.add_theme_stylebox_override("pressed", style)
 
 	_refresh_preview()
+	_refresh_stock()
 
 func _change_level(delta: int):
 	level = clampi(level + delta, 0, 7)
@@ -188,3 +201,27 @@ func _load():
 						cells["%s,%d" % [base_key, z]] = index
 	_refresh()
 	message.text = "Atölye hazır"
+
+func _read_adventure_rewards() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://alphan_progress.cfg") != OK:
+		return
+	var worlds: Array = cfg.get_value("progress","worlds",[])
+	var quests: Array = cfg.get_value("quests","earned",[])
+	var unique_worlds := {}
+	for index in worlds:
+		if int(index) >= 1 and int(index) <= 8:
+			unique_worlds[int(index)] = true
+	var unique_quests := {}
+	for key in quests:
+		if str(key) in ["friend","student","explorer","scholar","guardian"]:
+			unique_quests[str(key)] = true
+	reward_stock = unique_worlds.size() * 5 + unique_quests.size() * 2
+
+func _stock_capacity() -> int:
+	return STARTER_STOCK + reward_stock
+
+func _refresh_stock() -> void:
+	if not is_instance_valid(stock_label):
+		return
+	stock_label.text = "Parça: %d/%d  •  Macera ödülü: +%d" % [maxi(0,_stock_capacity()-cells.size()),_stock_capacity(),reward_stock]
