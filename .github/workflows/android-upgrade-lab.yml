@@ -40,6 +40,9 @@ jobs:
           SDKMANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
           AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
           "$SDKMANAGER" --install "$IMAGE" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          test -x "$SDK/platform-tools/adb"
           echo no | "$AVDMANAGER" create avd --name adventure-ci --package "$IMAGE" --force
           "$SDK/emulator/emulator" -avd adventure-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on > android-lab/emulator.log 2>&1 &
           timeout 180 adb wait-for-device
