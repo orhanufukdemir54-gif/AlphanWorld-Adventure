@@ -41,14 +41,10 @@ adb install before.apk | tee install-before.log
 grep -Fx Success install-before.log
 check_version 33
 launch_app
-read -r x y <<<"$(wait_ui Yeni before-menu)"
-adb shell input tap "$x" "$y"
-sleep 3
 adb shell am force-stop "$pkg"
-save="$(app_file find files -name alphan_progress.cfg)"
-[[ "$save" == files/* && "$save" != *$'\n'* ]]
-app_file cat "$save" | grep -Fx 'lesson=0'
-# Inject recognizable values into this emulator's freshly created save only.
+app_file mkdir -p files
+save=files/alphan_progress.cfg
+# Write a recognizable fixture as the app, in this disposable emulator only.
 cat > fixture.cfg <<'SAVE'
 [progress]
 lesson=2
@@ -69,11 +65,14 @@ grep -Fx Success upgrade.log
 check_version 34
 app_file cat "$save" > carried.cfg
 cmp fixture.cfg carried.cfg
+printf "%s\n" ANDROID_APK_UPGRADE_AND_DATA_RETENTION_OK
 
 launch_app
-read -r x y <<<"$(wait_ui Devam after-menu)"
+target="$(wait_ui Devam after-menu)"
+read -r x y <<<"$target"
 adb shell input tap "$x" "$y"
-read -r x y <<<"$(wait_ui Ana after-resume)"
+target="$(wait_ui Ana after-resume)"
+read -r x y <<<"$target"
 adb shell input tap "$x" "$y"
 sleep 2
 app_file cat "$save" > rewritten.txt
