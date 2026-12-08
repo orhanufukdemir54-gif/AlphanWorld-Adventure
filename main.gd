@@ -657,6 +657,7 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	feedback.canceled.connect(func(): feedback.queue_free())
 	feedback.popup_centered(Vector2i(620, 260))
 func _save_progress():
+	_refresh_story_quests()
 	var cfg = ConfigFile.new()
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
@@ -664,6 +665,7 @@ func _save_progress():
 	cfg.set_value("school","review",school_review)
 	cfg.set_value("progress","worlds",world_completed)
 	cfg.set_value("progress","xp",adventure_xp)
+	cfg.set_value("quests","earned",story_earned)
 	cfg.set_value("pet","bond",pet_bond)
 	cfg.set_value("progress","family_visits",family_visits)
 	cfg.set_value("pet","hunger",pet_hunger)
@@ -679,6 +681,7 @@ func _load_progress():
 		school_review = maxi(0, int(cfg.get_value("school","review",0)))
 		world_completed.assign(cfg.get_value("progress","worlds",[]))
 		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
+		story_earned.assign(cfg.get_value("quests","earned",[]))
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
 		learned = lesson_index >= lessons.size()
@@ -1284,18 +1287,34 @@ func _open_story():
 	world_dialog.title = "Kayıp Işıkların Peşinde"
 	var content = VBoxContainer.new()
 	world_dialog.add_child(content)
-	var intro = Label.new()
-	intro.text = "Alphan ve Bıdık, Hayal Evreninin sekiz kayıp ışığını arıyor.\nBulunan ışıklar: %d/8" % world_completed.size()
+	_save_progress()
+	var intro := Label.new()
+	intro.text = "Hikâye görevleri • %d/5 tamamlandı" % story_earned.size()
+	intro.add_theme_font_size_override("font_size", 26)
 	content.add_child(intro)
-	for i in range(1,destinations.size()):
-		var task = Button.new()
-		task.text = ("Tamamlandı • " if world_completed.has(i) else "Keşfet • ")+destinations[i]
-		task.custom_minimum_size = Vector2(450,44)
-		content.add_child(task)
+	var goals := _story_goals()
+	for goal in goals:
+		var label := Label.new()
+		label.text = ("✓ " if story_earned.has(goal["id"]) else "○ ") + str(goal["title"]) + " • +%d XP" % int(goal["xp"])
+		label.add_theme_font_size_override("font_size", 22)
+		content.add_child(label)
+		if not story_earned.has(goal["id"]):
+			var hint := Label.new()
+			hint.text = str(goal["hint"])
+			hint.add_theme_font_size_override("font_size", 20)
+			content.add_child(hint)
+			break
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(580, 290)
+	content.add_child(scroll)
+	var regions := VBoxContainer.new()
+	scroll.add_child(regions)
+	for i in range(1, destinations.size()):
+		var task := Button.new()
+		task.text = ("Tamamlandı • " if world_completed.has(i) else "Keşfet • ") + destinations[i]
+		task.custom_minimum_size = Vector2(550, 48)
+		regions.add_child(task)
 		task.pressed.connect(_travel_world.bind(i))
-	var achievements = Label.new()
-	achievements.text = "Başarılar: "+("İlk keşif • " if world_completed.size()>0 else "")+("Bıdık'ın dostu • " if pet_bond>=50 else "")+("Bilgi kahramanı • " if learned else "")+("Işık muhafızı" if world_completed.size()==8 else "")
-	content.add_child(achievements)
 	add_child(world_dialog)
 	world_dialog.confirmed.connect(_close_world_dialog)
 	world_dialog.canceled.connect(_close_world_dialog)
@@ -2542,3 +2561,24 @@ func _pose_pedestrian(parent: Node3D, phase: float, delta: float) -> void:
 				lower.rotation.x = lerpf(lower.rotation.x, maxf(0.0, -wave) * 0.85, blend)
 			elif lower.has_meta("gait_elbow"):
 				lower.rotation.x = lerpf(lower.rotation.x, -0.20 - maxf(0.0, wave) * 0.35, blend)
+
+var story_earned: Array[String] = []
+
+func _story_goals() -> Array[Dictionary]:
+	return [
+		{"id":"friend","title":"İlk dostluk","hint":"Evde Bıdık ile ilgilen: %d/20" % pet_bond,"done":pet_bond >= 20,"xp":25},
+		{"id":"student","title":"Okul yolculuğu","hint":"Okulda üç ders tamamla: %d/3" % lesson_index,"done":lesson_index >= 3,"xp":50},
+		{"id":"explorer","title":"İlk kayıp ışık","hint":"Bir macera dünyasını tamamla.","done":world_completed.size() >= 1,"xp":50},
+		{"id":"scholar","title":"Bilgi kahramanı","hint":"Tüm okul derslerini tamamla.","done":lesson_index >= lessons.size(),"xp":100},
+		{"id":"guardian","title":"Işık muhafızı","hint":"Sekiz dünya rozetini topla: %d/8" % world_completed.size(),"done":world_completed.size() >= 8,"xp":150}
+	]
+
+func _refresh_story_quests() -> void:
+	for goal in _story_goals():
+		var key: String = goal["id"]
+		if story_earned.has(key):
+			continue
+		if not bool(goal["done"]):
+			break
+		story_earned.append(key)
+		adventure_xp += int(goal["xp"])
