@@ -48,6 +48,8 @@ var hero_rig: Skeleton3D
 var gait_bones: Dictionary = {}
 var gait_rest: Dictionary = {}
 var gait_phase := 0.0
+var gait_blend := 0.0
+var hero_idle_phase := 0.0
 var cat_animation: AnimationPlayer
 var mother: Node3D
 var father: Node3D
@@ -968,7 +970,7 @@ func _physics_process(delta):
 		walk_time = 0
 	_update_hero_animation(Vector2(hero.velocity.x,hero.velocity.z).length()/maxf(speed,1.0), speed, delta)
 	for i in range(limbs.size()):
-		limbs[i].rotation.x = sin(walk_time + i*PI)*0.45 if movement.length()>0.1 else 0.0
+		limbs[i].rotation.x = lerpf(limbs[i].rotation.x,sin(walk_time + i*PI)*0.45*movement.length(),1.0-exp(-delta*12.0))
 	hero.position.x = clampf(hero.position.x,-27,27)
 	hero.position.z = clampf(hero.position.z,-27,27)
 	if cat != null:
@@ -1369,6 +1371,8 @@ func _apply_world_atmosphere(index: int):
 func _update_hero_animation(amount: float, speed: float, delta: float):
 	if not is_instance_valid(hero_model):
 		return
+	gait_blend = lerpf(gait_blend,clampf(amount,0.0,1.0),1.0-exp(-delta*9.0))
+	hero_idle_phase = fposmod(hero_idle_phase + delta*2.2,TAU)
 	var desired = "idle"
 	if not hero.is_on_floor():
 		desired = "jump"
@@ -1379,14 +1383,15 @@ func _update_hero_animation(amount: float, speed: float, delta: float):
 			if desired in clip.to_lower():
 				if hero_animation.current_animation != clip or (not hero_animation.is_playing() and desired != "jump"):
 					hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if desired == "jump" else Animation.LOOP_LINEAR
-					hero_animation.play(clip,0.18)
-				hero_animation.speed_scale = clampf(amount * speed / 4.0, 0.65, 1.8) if desired in ["walk","run"] else 1.0
+					hero_animation.play(clip,0.25)
+				hero_animation.speed_scale = clampf(gait_blend * speed / 4.0, 0.65, 1.8) if desired in ["walk","run"] else 1.0
 				hero_model.position.y = -0.9
 				return
 	if is_instance_valid(hero_animation):
 		hero_animation.stop()
-	hero_model.position.y = -0.9
-	_pose_gait(amount, speed, delta)
+	var bob := sin(gait_phase*2.0)*0.025*gait_blend if hero.is_on_floor() else 0.0
+	hero_model.position.y = -0.9 + bob
+	_pose_gait(gait_blend, speed, delta)
 
 func _bind_gait(model: Node3D):
 	for node in model.find_children("*", "Skeleton3D", true, false):
@@ -1422,7 +1427,7 @@ func _pose_gait(amount: float, speed: float, delta: float):
 	if not is_instance_valid(hero_rig):
 		return
 	var moving = amount > 0.1
-	gait_phase += delta * (10.0 if speed > 6.0 else 6.5)
+	gait_phase = fposmod(gait_phase + delta * lerpf(6.5,10.0,clampf((speed-5.0)/4.0,0.0,1.0))*amount,TAU)
 	for key in gait_bones:
 		var i: int = gait_bones[key]
 		var phase = gait_phase + (PI if key.ends_with("r") else 0.0)
@@ -1438,6 +1443,10 @@ func _pose_gait(amount: float, speed: float, delta: float):
 				angle = -sin(phase)*0.55
 			else:
 				angle = -0.2-maxf(0.0,sin(phase))*0.35
+		if hero.is_on_floor():
+			angle *= amount
+			if key.begins_with("arm"):
+				angle += sin(hero_idle_phase)*0.025*(1.0-amount)
 		var rest: Quaternion = gait_rest[i]
 		var target = rest * Quaternion(Vector3.RIGHT,angle)
 		hero_rig.set_bone_pose_rotation(i,hero_rig.get_bone_pose_rotation(i).slerp(target,minf(delta*15.0,1.0)))
