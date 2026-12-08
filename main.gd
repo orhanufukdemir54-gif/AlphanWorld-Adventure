@@ -1635,17 +1635,38 @@ func _show_world_reward():
 	axis = Vector2.ZERO
 	finger = -1
 	camera_finger = -1
+	if is_instance_valid(reward_dialog):
+		return
 	reward_dialog = AcceptDialog.new()
 	_apply_dialog_theme(reward_dialog)
 	reward_dialog.title = "TEBRİKLER ALPHAN!"
-	reward_dialog.dialog_text = "%s rozeti kazanıldı!\n+100 XP • Seviye %d\nKayıp ışıklar: %d / 8" % [destinations[world_index],1+int(adventure_xp/100.0),world_completed.size()]
-	reward_dialog.get_label().add_theme_font_size_override("font_size",32)
 	reward_dialog.ok_button_text = "Maceraya devam"
-	reward_dialog.get_ok_button().add_theme_font_size_override("font_size",28)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation",16)
+	reward_dialog.add_child(content)
+	var stars := Label.new()
+	stars.text = "★ ★ ★"
+	stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stars.add_theme_font_size_override("font_size",64)
+	stars.add_theme_color_override("font_color",Color("#ffd35a"))
+	content.add_child(stars)
+	_reward_card_label(content,destinations[world_index] + " rozeti kazanıldı!",30,Color.WHITE)
+	var score := Label.new()
+	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score.add_theme_font_size_override("font_size",38)
+	score.add_theme_color_override("font_color",Color("#65e6a2"))
+	score.text = "+0 XP"
+	content.add_child(score)
+	_adventure_goal(content,"Dünya koleksiyonu",world_completed.size(),8)
+	_reward_card_label(content,"LEGO koleksiyonuna +5 parça",24,Color("#ffd35a"))
 	add_child(reward_dialog)
 	reward_dialog.confirmed.connect(_close_reward)
 	reward_dialog.canceled.connect(_close_reward)
-	reward_dialog.popup_centered(Vector2i(720,340))
+	reward_dialog.popup_centered(Vector2i(720,420))
+	stars.modulate.a = 0.0
+	var animation := reward_dialog.create_tween()
+	animation.tween_property(stars,"modulate:a",1.0,0.45)
+	animation.tween_method(func(value: float): score.text = "+%d XP" % int(value),0.0,100.0,0.8)
 
 func _close_reward():
 	if is_instance_valid(reward_dialog):
