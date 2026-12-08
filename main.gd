@@ -1219,14 +1219,53 @@ func _activate_power():
 	power_cooldown = 20.0
 	status.text = "Işık gücü! 5 saniye süper hız."
 func _show_inventory():
-	var dialog = AcceptDialog.new()
-	_apply_dialog_theme(dialog)
-	dialog.title = "Macera çantası"
-	dialog.dialog_text = "Deneyim: %d XP\nSeviye: %d\nDünya rozetleri: %d/8\nBıdık arkadaşlığı: %d%%" % [adventure_xp,1+int(adventure_xp/100.0),world_completed.size(),pet_bond]
-	add_child(dialog)
-	dialog.confirmed.connect(func(): dialog.queue_free())
-	dialog.canceled.connect(func(): dialog.queue_free())
-	dialog.popup_centered(Vector2i(480,300))
+	if is_instance_valid(world_dialog):
+		return
+	axis = Vector2.ZERO
+	finger = -1
+	world_dialog = AcceptDialog.new()
+	_apply_dialog_theme(world_dialog)
+	world_dialog.title = "Macera Günlüğü"
+	world_dialog.ok_button_text = "Maceraya dön"
+	var level := 1 + int(adventure_xp / 100.0)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	world_dialog.add_child(content)
+	_reward_card_label(content, "SEVİYE %d  •  %d XP" % [level, adventure_xp], 32, Color("#65e6a2"))
+	var progress := ProgressBar.new()
+	progress.custom_minimum_size = Vector2(0, 24)
+	progress.max_value = 100
+	progress.value = adventure_xp % 100
+	progress.show_percentage = false
+	content.add_child(progress)
+	_reward_card_label(content, "Sonraki seviyeye %d XP" % (100 - adventure_xp % 100), 23, Color.WHITE)
+	_adventure_goal(content, "Okul kaşifi", lesson_index, lessons.size())
+	_adventure_goal(content, "Doğru cevap ustası", school_correct, 15)
+	_adventure_goal(content, "Dünya gezgini", world_completed.size(), 8)
+	_adventure_goal(content, "Bıdık'ın dostu", int(pet_bond), 100)
+	add_child(world_dialog)
+	world_dialog.confirmed.connect(_close_adventure_journal)
+	world_dialog.canceled.connect(_close_adventure_journal)
+	world_dialog.popup_centered(Vector2i(740, 590))
+
+func _adventure_goal(parent: VBoxContainer, title: String, current: int, target: int) -> void:
+	var done := current >= target
+	var label := Label.new()
+	label.text = "%s  %s  •  %d/%d" % ["✓" if done else "○", title, mini(current, target), target]
+	label.add_theme_font_size_override("font_size", 25)
+	label.add_theme_color_override("font_color", Color("#ffd35a") if done else Color.WHITE)
+	parent.add_child(label)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 12)
+	bar.max_value = maxi(1, target)
+	bar.value = clampi(current, 0, target)
+	bar.show_percentage = false
+	parent.add_child(bar)
+
+func _close_adventure_journal() -> void:
+	if is_instance_valid(world_dialog):
+		world_dialog.queue_free()
+	world_dialog = null
 
 func _setup_story(hud: CanvasLayer):
 	var journal = Button.new()
