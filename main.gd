@@ -1261,6 +1261,11 @@ func _show_inventory():
 	wardrobe.custom_minimum_size = Vector2(0,52)
 	content.add_child(wardrobe)
 	wardrobe.pressed.connect(_open_premium_wardrobe)
+	var medals := Button.new()
+	medals.text = "Başarılar ve madalyalar"
+	medals.custom_minimum_size = Vector2(0,52)
+	content.add_child(medals)
+	medals.pressed.connect(_open_medal_center)
 	add_child(world_dialog)
 	world_dialog.confirmed.connect(_close_adventure_journal)
 	world_dialog.canceled.connect(_close_adventure_journal)
@@ -2761,3 +2766,44 @@ func _apply_premium_outfit() -> void:
 		strap.material_override = material
 		premium_accessory.add_child(strap)
 		strap.position = Vector3(side*0.15,0,-0.18)
+
+func _medal_catalog() -> Array[Dictionary]:
+	return [
+		{"name":"İlk Adım","value":world_completed.size(),"target":1},
+		{"name":"Dünya Gezgini","value":world_completed.size(),"target":4},
+		{"name":"Işık Muhafızı","value":world_completed.size(),"target":8},
+		{"name":"Bıdık'ın Dostu","value":int(pet_bond),"target":50},
+		{"name":"Bilgi Kahramanı","value":lesson_index,"target":lessons.size()},
+		{"name":"Cevap Ustası","value":school_correct,"target":15},
+		{"name":"Aile Kahramanı","value":family_visits,"target":5},
+		{"name":"Usta Tasarımcı","value":_brick_reward_count(),"target":30}
+	]
+
+func _open_medal_center() -> void:
+	_close_adventure_journal()
+	world_dialog = AcceptDialog.new()
+	_apply_dialog_theme(world_dialog)
+	world_dialog.title = "Alphan • Başarı Merkezi"
+	world_dialog.ok_button_text = "Kapat"
+	var content := VBoxContainer.new()
+	world_dialog.add_child(content)
+	var catalog := _medal_catalog()
+	var earned := 0
+	for medal in catalog:
+		if int(medal["value"]) >= int(medal["target"]):
+			earned += 1
+	_reward_card_label(content,"Madalyalar • %d/%d" % [earned,catalog.size()],28,Color("#ffd35a"))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(620,390)
+	content.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for medal in catalog:
+		_adventure_goal(list,str(medal["name"]),int(medal["value"]),int(medal["target"]))
+	for i in range(1,destinations.size()):
+		_reward_card_label(list,("✓ " if world_completed.has(i) else "○ ") + destinations[i],22,Color("#ffd35a") if world_completed.has(i) else Color.WHITE)
+	add_child(world_dialog)
+	world_dialog.confirmed.connect(_close_adventure_journal)
+	world_dialog.canceled.connect(_close_adventure_journal)
+	world_dialog.popup_centered(Vector2i(690,500))
