@@ -685,7 +685,7 @@ func _load_progress():
 		world_completed.assign(cfg.get_value("progress","worlds",[]))
 		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
 		story_earned.assign(cfg.get_value("quests","earned",[]))
-		premium_outfit = clampi(int(cfg.get_value("premium","outfit",0)),0,2)
+		premium_outfit = clampi(int(cfg.get_value("premium","outfit",0)),0,4)
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
 		learned = lesson_index >= lessons.size()
@@ -1256,14 +1256,11 @@ func _show_inventory():
 	_adventure_goal(content, "Dünya gezgini", world_completed.size(), 8)
 	_adventure_goal(content, "Bıdık'ın dostu", int(pet_bond), 100)
 	_reward_card_label(content, "LEGO koleksiyonu: %d parça" % _brick_reward_count(), 24, Color("#ffd35a"))
-	var outfits := HBoxContainer.new()
-	content.add_child(outfits)
-	for i in range(3):
-		var item := Button.new()
-		item.text = ["Klasik", "Kaşif", "Yıldız"][i]
-		item.disabled = adventure_xp < i * 100
-		outfits.add_child(item)
-		item.pressed.connect(_select_premium_outfit.bind(i))
+	var wardrobe := Button.new()
+	wardrobe.text = "Gardırop • %s" % OUTFIT_NAMES[premium_outfit]
+	wardrobe.custom_minimum_size = Vector2(0,52)
+	content.add_child(wardrobe)
+	wardrobe.pressed.connect(_open_premium_wardrobe)
 	add_child(world_dialog)
 	world_dialog.confirmed.connect(_close_adventure_journal)
 	world_dialog.canceled.connect(_close_adventure_journal)
@@ -2640,13 +2637,61 @@ func _premium_target() -> Vector3:
 		return Vector3(0,0,-7)
 	return Vector3.ZERO
 
+const OUTFIT_NAMES = ["Klasik", "Orman Kaşifi", "Altın Yıldız", "Uzay Yolcusu", "Işık Muhafızı"]
+const OUTFIT_XP = [0,100,200,350,500]
+const OUTFIT_COLORS = [Color("#348bd1"),Color("#268b72"),Color("#e9b83f"),Color("#7769c9"),Color("#e8edf5")]
+var wardrobe_dialog: AcceptDialog
+
+func _outfit_unlocked(index: int) -> bool:
+	return index >= 0 and index < OUTFIT_NAMES.size() and adventure_xp >= OUTFIT_XP[index]
+
+func _open_premium_wardrobe() -> void:
+	if is_instance_valid(wardrobe_dialog):
+		return
+	_close_adventure_journal()
+	wardrobe_dialog = AcceptDialog.new()
+	_apply_dialog_theme(wardrobe_dialog)
+	wardrobe_dialog.title = "Alphan • Gardırop"
+	wardrobe_dialog.ok_button_text = "Maceraya dön"
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation",10)
+	wardrobe_dialog.add_child(content)
+	_reward_card_label(content,"Koleksiyon • %d XP" % adventure_xp,26,Color("#ffd35a"))
+	for i in range(OUTFIT_NAMES.size()):
+		var line := HBoxContainer.new()
+		content.add_child(line)
+		var swatch := ColorRect.new()
+		swatch.color = OUTFIT_COLORS[i]
+		swatch.custom_minimum_size = Vector2(46,46)
+		line.add_child(swatch)
+		var item := Button.new()
+		item.custom_minimum_size = Vector2(490,54)
+		item.text = OUTFIT_NAMES[i] + (" • Giyiliyor" if premium_outfit == i else (" • Giy" if _outfit_unlocked(i) else " • %d XP gerekli" % OUTFIT_XP[i]))
+		item.disabled = not _outfit_unlocked(i) or premium_outfit == i
+		line.add_child(item)
+		item.pressed.connect(_wardrobe_choose.bind(i))
+	add_child(wardrobe_dialog)
+	wardrobe_dialog.confirmed.connect(_close_premium_wardrobe)
+	wardrobe_dialog.canceled.connect(_close_premium_wardrobe)
+	wardrobe_dialog.popup_centered(Vector2i(650,460))
+
+func _close_premium_wardrobe() -> void:
+	if is_instance_valid(wardrobe_dialog):
+		wardrobe_dialog.queue_free()
+	wardrobe_dialog = null
+
+func _wardrobe_choose(index: int) -> void:
+	_select_premium_outfit(index)
+	_close_premium_wardrobe()
+	_open_premium_wardrobe()
+
 func _select_premium_outfit(index: int) -> void:
-	if index < 0 or index > 2 or adventure_xp < index * 100:
+	if not _outfit_unlocked(index):
 		return
 	premium_outfit = index
 	_apply_premium_outfit()
 	_save_progress()
-	status.text = "Kıyafet seçildi: " + ["Klasik", "Kaşif", "Yıldız"][index]
+	status.text = "Kıyafet seçildi: " + OUTFIT_NAMES[index]
 
 func _apply_premium_outfit() -> void:
 	if not is_instance_valid(hero):
@@ -2661,7 +2706,15 @@ func _apply_premium_outfit() -> void:
 	mesh.size = Vector3(0.38,0.42,0.19)
 	premium_accessory.mesh = mesh
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("#268b72") if premium_outfit == 1 else Color("#e9b83f")
+	material.albedo_color = OUTFIT_COLORS[premium_outfit]
 	premium_accessory.material_override = material
 	hero.add_child(premium_accessory)
 	premium_accessory.position = Vector3(0,0.05,0.29)
+	for side in [-1.0,1.0]:
+		var strap := MeshInstance3D.new()
+		var strap_mesh := BoxMesh.new()
+		strap_mesh.size = Vector3(0.065,0.43,0.055)
+		strap.mesh = strap_mesh
+		strap.material_override = material
+		premium_accessory.add_child(strap)
+		strap.position = Vector3(side*0.15,0,-0.18)
