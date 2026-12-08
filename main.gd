@@ -257,6 +257,7 @@ func _ready():
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
 	_load_progress()
+	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
 	print("WORLD_READY_BUILD_31 nodes=",get_child_count())
@@ -659,6 +660,8 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 func _save_progress():
 	_refresh_story_quests()
 	var cfg = ConfigFile.new()
+	cfg.load("user://alphan_progress.cfg")
+	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
 	cfg.set_value("school","correct",school_correct)
@@ -682,6 +685,7 @@ func _load_progress():
 		world_completed.assign(cfg.get_value("progress","worlds",[]))
 		adventure_xp = maxi(0,int(cfg.get_value("progress","xp",0)))
 		story_earned.assign(cfg.get_value("quests","earned",[]))
+		premium_outfit = clampi(int(cfg.get_value("premium","outfit",0)),0,2)
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
 		learned = lesson_index >= lessons.size()
@@ -1051,7 +1055,9 @@ func _choose_world():
 	world_dialog.add_child(choices)
 	for i in range(destinations.size()):
 		var button = Button.new()
-		button.text = destinations[i]
+		button.text = destinations[i] + (" • Açık" if _region_open(i) else " • Kilitli")
+		button.disabled = not _region_open(i)
+		button.tooltip_text = _region_hint(i)
 		button.custom_minimum_size = Vector2(260,88)
 		choices.add_child(button)
 		button.pressed.connect(_travel_world.bind(i))
@@ -1064,6 +1070,9 @@ func _close_world_dialog():
 		world_dialog.queue_free()
 		world_dialog = null
 func _travel_world(index: int):
+	if not _region_open(index):
+		status.text = _region_hint(index)
+		return
 	_close_world_dialog()
 	world_rewards.clear()
 	forest_animals.clear()
@@ -1246,6 +1255,15 @@ func _show_inventory():
 	_adventure_goal(content, "Doğru cevap ustası", school_correct, 15)
 	_adventure_goal(content, "Dünya gezgini", world_completed.size(), 8)
 	_adventure_goal(content, "Bıdık'ın dostu", int(pet_bond), 100)
+	_reward_card_label(content, "LEGO koleksiyonu: %d parça" % _brick_reward_count(), 24, Color("#ffd35a"))
+	var outfits := HBoxContainer.new()
+	content.add_child(outfits)
+	for i in range(3):
+		var item := Button.new()
+		item.text = ["Klasik", "Kaşif", "Yıldız"][i]
+		item.disabled = adventure_xp < i * 100
+		outfits.add_child(item)
+		item.pressed.connect(_select_premium_outfit.bind(i))
 	add_child(world_dialog)
 	world_dialog.confirmed.connect(_close_adventure_journal)
 	world_dialog.canceled.connect(_close_adventure_journal)
@@ -1314,6 +1332,9 @@ func _open_story():
 		task.text = ("Tamamlandı • " if world_completed.has(i) else "Keşfet • ") + destinations[i]
 		task.custom_minimum_size = Vector2(550, 48)
 		regions.add_child(task)
+		task.disabled = not _region_open(i)
+		if task.disabled:
+			task.text = destinations[i] + " • " + _region_hint(i)
 		task.pressed.connect(_travel_world.bind(i))
 	add_child(world_dialog)
 	world_dialog.confirmed.connect(_close_world_dialog)
@@ -2448,7 +2469,12 @@ func _setup_premium_map(hud: CanvasLayer):
 		map.draw_rect(Rect2(65,122,42,20),Color("#87b5a5"))
 		if is_instance_valid(hero):
 			var point := center + Vector2(hero.position.x,hero.position.z)*2.6
+			point = point.clamp(Vector2(8,8),Vector2(164,164))
 			map.draw_circle(point,5,Color("#ffffff"))
+			var target := _premium_target()
+			var marker := (center + Vector2(target.x,target.z)*2.6).clamp(Vector2(8,8),Vector2(164,164))
+			map.draw_line(point,marker,Color("#ffd35a"),2)
+			map.draw_circle(marker,5,Color("#ffd35a"))
 			var heading := Vector2(-sin(hero.rotation.y),-cos(hero.rotation.y))
 			map.draw_line(point,point+heading*11,Color("#ffffff"),2)
 	)
@@ -2582,3 +2608,60 @@ func _refresh_story_quests() -> void:
 			break
 		story_earned.append(key)
 		adventure_xp += int(goal["xp"])
+
+var premium_outfit: int = 0
+var premium_accessory: MeshInstance3D
+
+func _region_open(index: int) -> bool:
+	if index < 0 or index >= destinations.size():
+		return false
+	if index <= 1 or world_completed.has(index):
+		return true
+	return world_completed.has(index - 1)
+
+func _region_hint(index: int) -> String:
+	if _region_open(index):
+		return "Keşfe hazır"
+	if index > 1 and index < destinations.size():
+		return destinations[index - 1] + " tamamlanmalı"
+	return "Bölge bulunamadı"
+
+func _brick_reward_count() -> int:
+	var count := 0
+	for i in range(1, destinations.size()):
+		if world_completed.has(i):
+			count += 5
+	return count + story_earned.size() * 2
+
+func _premium_target() -> Vector3:
+	if not story_earned.has("friend"):
+		return cat.position if is_instance_valid(cat) else Vector3(0,0,-7)
+	if not story_earned.has("student") or not story_earned.has("scholar"):
+		return Vector3(0,0,-7)
+	return Vector3.ZERO
+
+func _select_premium_outfit(index: int) -> void:
+	if index < 0 or index > 2 or adventure_xp < index * 100:
+		return
+	premium_outfit = index
+	_apply_premium_outfit()
+	_save_progress()
+	status.text = "Kıyafet seçildi: " + ["Klasik", "Kaşif", "Yıldız"][index]
+
+func _apply_premium_outfit() -> void:
+	if not is_instance_valid(hero):
+		return
+	if is_instance_valid(premium_accessory):
+		premium_accessory.queue_free()
+		premium_accessory = null
+	if premium_outfit == 0:
+		return
+	premium_accessory = MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.38,0.42,0.19)
+	premium_accessory.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("#268b72") if premium_outfit == 1 else Color("#e9b83f")
+	premium_accessory.material_override = material
+	hero.add_child(premium_accessory)
+	premium_accessory.position = Vector3(0,0.05,0.29)
