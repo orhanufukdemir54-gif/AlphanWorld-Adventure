@@ -88,7 +88,21 @@ var lessons := [
 	["Türkçe", "Hangisi soru cümlesidir?", "Nereye gidiyorsun?", "Okula gidiyorum.", "Soru cümlesi soru işaretiyle biter."],
 	["İngilizce", "I am happy ne demektir?", "Mutluyum", "Yorgunum", "Happy = mutlu."],
 	["Matematik", "125 + 275 kaç eder?", "400", "350", "125 + 275 = 400."],
-	["Sosyal bilgiler", "Atıkları geri dönüşüm için nasıl ayırırız?", "Türlerine göre", "Hepsini karıştırarak", "Kağıt, cam ve plastik ayrı toplanabilir."]
+	["Sosyal bilgiler", "Atıkları geri dönüşüm için nasıl ayırırız?", "Türlerine göre", "Hepsini karıştırarak", "Kağıt, cam ve plastik ayrı toplanabilir."],
+	["Matematik","Köy yolunun 3/8'i yapıldı. Kalan kısmı nedir?","5/8","3/8","8/8 - 3/8 = 5/8."],
+	["Fen","Dünya kendi ekseni etrafında dönünce ne oluşur?","Gece ve gündüz","Mevsimler","Bir dönüş yaklaşık 24 saat sürer."],
+	["Türkçe","Bıdık yağmur başladığı için eve girdi. Eve girişinin nedeni nedir?","Yağmur","Acıkması","Çünkü yağmur başladı."],
+	["İngilizce","Robotuna sola dön demek için ne söylersin?","Turn left","Turn right","Left sol, right sağ demektir."],
+	["Sosyal bilgiler","Güneş hangi yönden doğar?","Doğu","Batı","Güneş doğudan doğar."],
+	["İnsan hakları","Köy meclisinde herkesin fikri nasıl karşılanmalı?","Saygıyla dinlenmeli","Yalnızca başkan konuşmalı","Katılım ve eşitlik önemlidir."],
+	["Trafik güvenliği","Bisiklet sürerken başını ne korur?","Kask","Atkı","Kask başı korur."],
+	["Görsel sanatlar","Sarı ve mavi boya karışınca genellikle hangi renk oluşur?","Yeşil","Mor","Sarı ve mavi yeşil oluşturur."],
+	["Müzik","Bir melodide düzenli vuruşlara ne denir?","Ritim","Renk","Ritim seslerin zaman düzenidir."],
+	["Beden eğitimi","Spor öncesinde ne yapmalıyız?","Isınma","Aniden hızlı koşma","Isınma vücudu harekete hazırlar."],
+	["Din kültürü","İhtiyacı olan komşumuza yardım etmek hangi davranıştır?","Yardımlaşma","Bencillik","Yardımlaşma güzel bir davranıştır."],
+	["Matematik","6 metreye 4 metre bahçenin alanı kaç metrekaredir?","24","20","Alan = 6 × 4 = 24."],
+	["Fen","Mıknatıs hangisini çeker?","Demir çivi","Tahta kaşık","Demir mıknatıstan etkilenir."],
+	["Fen","Bir cismin kütlesini hangi araçla ölçeriz?","Terazi","Termometre","Terazi kütleyi ölçer."]
 ]
 var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
@@ -656,14 +670,15 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	_apply_dialog_theme(feedback)
 	feedback.title = "Harika!" if correct else "Bir ipucu"
 	feedback.dialog_text = "%s\n\nTamamlanan ders: %d/%d" % [status.text, lesson_index, lessons.size()]
-	feedback.ok_button_text = "Sonraki soru" if correct else "Tekrar dene"
+	feedback.ok_button_text = "Maceraya dön" if correct and not review and lesson_index % 3 == 0 else ("Sonraki soru" if correct else "Tekrar dene")
 	feedback.add_button("Okula dön", true, "exit")
 	add_child(feedback)
 	feedback.confirmed.connect(func():
 		feedback.queue_free()
 		school_feedback = null
 		school_quiz = null
-		_open_lesson.call_deferred()
+		if not (correct and not review and lesson_index % 3 == 0):
+			_open_lesson.call_deferred()
 	)
 	feedback.custom_action.connect(func(_action): feedback.queue_free())
 	feedback.canceled.connect(func(): feedback.queue_free())
