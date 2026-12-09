@@ -546,6 +546,9 @@ func _npc(title: String, at: Vector3, tint: Color) -> Node3D:
 	n.add_child(tag)
 	return n
 func _jump():
+	if memory_flight_time > 0.0:
+		memory_flight_time = 0.0
+		return
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
@@ -971,7 +974,13 @@ func _physics_process(delta):
 		stick_knob.position = Vector2(48,48)+axis*45
 	if hero == null or cam == null:
 		return
-	hero.velocity.y -= (5.0 if world_index == 3 else 15.0)*delta
+	if memory_flight_time > 0.0 and world_index == 0:
+		memory_flight_time = maxf(0.0, memory_flight_time - delta)
+		hero.velocity.y = clampf((7.0 - hero.position.y)*2.0,-3.0,5.0)
+		if memory_flight_time <= 0.0:
+			status.text = "Akbaba ile uçuş tamamlandı!"
+	else:
+		hero.velocity.y = maxf(-12.0,hero.velocity.y - (5.0 if world_index == 3 else 15.0)*delta)
 	hero.move_and_slide()
 	if movement.length() > 0.1:
 		hero.rotation.y = lerp_angle(hero.rotation.y,atan2(-movement.x,-movement.y),minf(delta*10,1))
@@ -1108,6 +1117,7 @@ func _travel_world(index: int):
 	world_rewards.clear()
 	forest_animals.clear()
 	world_index = index
+	memory_flight_time = 0.0
 	axis = Vector2.ZERO
 	finger = -1
 	camera_finger = -1
@@ -2936,6 +2946,7 @@ var memory_bird: Node3D
 var memory_wings: Array[Node3D] = []
 var memory_phase := 0.0
 var memory_visit_ready := true
+var memory_flight_time := 0.0
 
 func _setup_memory_bird() -> void:
 	memory_bird = Node3D.new()
@@ -2970,12 +2981,15 @@ func _update_memory_bird(delta: float) -> void:
 	memory_phase = fposmod(memory_phase + delta * 0.55, TAU)
 	memory_bird.position = Vector3(-12 + cos(memory_phase)*2.0, 2.2 + sin(memory_phase*2.0)*0.3, 12 + sin(memory_phase)*2.0)
 	memory_bird.rotation.y = -memory_phase
+	if memory_flight_time > 0.0:
+		memory_bird.position = hero.position + Vector3(0,0.65,-0.2).rotated(Vector3.UP,hero.rotation.y)
+		memory_bird.rotation.y = hero.rotation.y
 	for i in range(memory_wings.size()):
 		memory_wings[i].rotation.z = sin(memory_phase*18.0)*0.35 * (-1.0 if i == 0 else 1.0)
 	var distance := Vector2(hero.position.x-memory_bird.position.x,hero.position.z-memory_bird.position.z).length()
 	if distance > 5.0:
 		memory_visit_ready = true
-	if distance < 2.8 and memory_visit_ready and not is_instance_valid(reward_dialog) and not is_instance_valid(school_quiz) and not is_instance_valid(school_feedback):
+	if memory_flight_time <= 0.0 and distance < 2.8 and memory_visit_ready and not is_instance_valid(reward_dialog) and not is_instance_valid(school_quiz) and not is_instance_valid(school_feedback):
 		memory_visit_ready = false
 		var first_visit := not memory_bird_found
 		if first_visit:
@@ -2990,6 +3004,12 @@ func _update_memory_bird(delta: float) -> void:
 		reward_dialog.title = "İlk Kelimem • Akbaba"
 		reward_dialog.dialog_text = ("İlk Kelimem rozeti • +50 XP\n\n" if first_visit else "Gökyüzündeki dostun seni bekliyordu!\n\n") + "Babandan sana: Senin ilk kelimen akbabaydı oğlum. Şimdi kanatlarını aç ve hayallerinin peşinden git. Seni çok seviyorum."
 		reward_dialog.ok_button_text = "Maceraya devam"
+		reward_dialog.add_button("Akbabayla uç",true,"fly")
+		reward_dialog.custom_action.connect(func(_action):
+			_close_reward()
+			memory_flight_time = 20.0
+			status.text = "Uçuş: yön çubuğuyla ilerle, Zıpla ile iniş yap."
+		)
 		add_child(reward_dialog)
 		reward_dialog.confirmed.connect(_close_reward)
 		reward_dialog.canceled.connect(_close_reward)
