@@ -74,6 +74,8 @@ var school_feedback: AcceptDialog
 var school_attempts := 0
 var school_correct := 0
 var subject_progress: Dictionary = {}
+var academic_grade := 4
+var academic_dialog: AcceptDialog
 var lessons := [
 	["Matematik", "24 taş gerekiyor. 6 taşlık kaç paket almalıyız?", "4 paket", "3 paket", "24 ÷ 6 = 4"],
 	["Fen", "Lambanın yanması için devre nasıl olmalı?", "Kapalı devre", "Açık devre", "Kapalı devrede akım dolaşır."],
@@ -650,7 +652,7 @@ func _open_lesson():
 	var subject := str(lesson[0])
 	var record: Dictionary = subject_progress.get(subject,{})
 	var level := mini(5,1 + floori(int(record.get("correct",0))/3.0))
-	quiz.title = "%s • Seviye %d • %s" % [subject,level,"Tekrar" if review else "%d/%d" % [index + 1, lessons.size()]]
+	quiz.title = "4. sınıf • %s • Seviye %d • %s" % [subject,level,"Tekrar" if review else "%d/%d" % [index + 1, lessons.size()]]
 	quiz.dialog_text = "%s\n\nHer doğru cevap: %s" % [lesson[1], "Pekiştirme" if review else "+25 XP"]
 	var correct_first := (randi() % 2) == 0
 	quiz.ok_button_text = lesson[2] if correct_first else lesson[3]
@@ -728,6 +730,7 @@ func _save_progress():
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","subjects",subject_progress)
+	cfg.set_value("school","grade",academic_grade)
 	cfg.set_value("school","attempts",school_attempts)
 	cfg.set_value("school","correct",school_correct)
 	cfg.set_value("school","review",school_review)
@@ -756,6 +759,7 @@ func _load_progress():
 		village_materials = maxi(0,int(cfg.get_value("village","materials",0)))
 		village_robot = bool(cfg.get_value("village","robot",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		academic_grade = clampi(int(cfg.get_value("school","grade",4)),4,12)
 		var saved_subjects = cfg.get_value("school","subjects",{})
 		if saved_subjects is Dictionary:
 			subject_progress = saved_subjects
@@ -3308,6 +3312,12 @@ func _talk_social_neighbor() -> bool:
 		social_dialog.title = social_names[i]
 		social_dialog.dialog_text = ["Merhaba Alphan! Okulda birlikte yeni şeyler öğrenelim.","Selam! Futbol oynamayı sever misin?","Merhaba! Birlikte bisiklet parkuru keşfedelim.","Haydi mahallemizi güzelleştirelim!"][i] + "\n\nTanışılan kişi: %d/4\nTop: 100 XP + 1 tanışma\nBisiklet: 200 XP + 2 tanışma\nPark: 300 XP + 3 tanışma" % social_met.size()
 		add_child(social_dialog)
+		if i == 0:
+			social_dialog.add_button("Okul yolculuğum",true,"academic")
+			social_dialog.custom_action.connect(func(_action):
+				_close_social_dialog()
+				_open_academic_path()
+			)
 		social_dialog.confirmed.connect(_close_social_dialog)
 		social_dialog.canceled.connect(_close_social_dialog)
 		social_dialog.popup_centered(Vector2i(720,340))
@@ -3318,3 +3328,32 @@ func _close_social_dialog() -> void:
 	if is_instance_valid(social_dialog):
 		social_dialog.queue_free()
 	social_dialog = null
+
+
+func _open_academic_path() -> void:
+	if is_instance_valid(academic_dialog):
+		return
+	academic_dialog = AcceptDialog.new()
+	_apply_dialog_theme(academic_dialog)
+	academic_dialog.title = "Okul yolculuğum"
+	var stage := "İlkokul" if academic_grade == 4 else ("Ortaokul" if academic_grade <= 8 else "Lise")
+	academic_dialog.dialog_text = "%s • %d. sınıf\n\nOyun seviyen: %d\nMevcut eğitim bankası: 4. sınıf\nDiğer sınıfların içerikleri henüz hazırlanıyor.\nSınıfını gerçek okul yılına göre ailenle seç." % [stage,academic_grade,1+int(adventure_xp/100.0)]
+	if academic_grade > 4:
+		academic_dialog.add_button("Önceki sınıf",true,"previous")
+	if academic_grade < 12:
+		academic_dialog.add_button("Sonraki sınıf",true,"next")
+	academic_dialog.custom_action.connect(func(action):
+		academic_grade = clampi(academic_grade + (1 if action == "next" else -1),4,12)
+		_save_progress()
+		_close_academic_path()
+		_open_academic_path.call_deferred()
+	)
+	academic_dialog.confirmed.connect(_close_academic_path)
+	academic_dialog.canceled.connect(_close_academic_path)
+	add_child(academic_dialog)
+	academic_dialog.popup_centered(Vector2i(720,380))
+
+func _close_academic_path() -> void:
+	if is_instance_valid(academic_dialog):
+		academic_dialog.queue_free()
+	academic_dialog = null
