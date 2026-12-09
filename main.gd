@@ -259,6 +259,7 @@ func _ready():
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
 	_load_progress()
+	_setup_memory_bird()
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -664,6 +665,7 @@ func _save_progress():
 	var cfg = ConfigFile.new()
 	if cfg.load("user://alphan_progress.cfg") != OK:
 		cfg.load("user://alphan_progress.backup.cfg")
+	cfg.set_value("memory","first_word",memory_bird_found)
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
@@ -685,6 +687,7 @@ func _load_progress():
 	if result != OK:
 		result = cfg.load("user://alphan_progress.backup.cfg")
 	if result == OK:
+		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
 		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
@@ -1037,6 +1040,7 @@ func _physics_process(delta):
 	_update_living_neighborhood(delta)
 	_update_ambient_traffic(delta)
 	_update_family_animation(delta)
+	_update_memory_bird(delta)
 	if mother != null and father != null:
 		mother.position = Vector3(-2.5 + sin(patrol_time * 0.4) * 0.35,1,-3.4)
 		father.position = Vector3(2.1 + sin(patrol_time * 0.35) * 0.3,1,-3.4)
@@ -2924,3 +2928,61 @@ func _family_daily_message(parent_name: String) -> String:
 	if world_completed.size() < 8:
 		return greeting + "\nDerslerini tamamladın! Haritadan yeni bir macera seçebilirsin."
 	return greeting + "\nTüm maceraları tamamladın! Seninle gurur duyuyorum."
+
+
+# Optional childhood memory quest; independent of existing world progression.
+var memory_bird_found := false
+var memory_bird: Node3D
+var memory_wings: Array[Node3D] = []
+var memory_phase := 0.0
+
+func _setup_memory_bird() -> void:
+	memory_bird = Node3D.new()
+	add_child(memory_bird)
+	_rounded(memory_bird, Vector3.ZERO, Vector3(0.65,0.65,1.0), Color("#655044"))
+	_rounded(memory_bird, Vector3(0,0.23,-0.48), Vector3(0.34,0.38,0.38), Color("#e5d5ba"))
+	_rounded(memory_bird, Vector3(0,0.18,-0.73), Vector3(0.17,0.15,0.28), Color("#d9a54b"))
+	for side in [-1.0,1.0]:
+		var wing := Node3D.new()
+		memory_bird.add_child(wing)
+		wing.position.x = side * 0.25
+		_rounded(wing, Vector3(side*0.62,0,0.12), Vector3(1.4,0.13,0.72), Color("#57473e"))
+		_rounded(wing, Vector3(side*1.12,0,0.22), Vector3(0.75,0.1,0.48), Color("#382f2a"))
+		memory_wings.append(wing)
+	var signpost := Label3D.new()
+	signpost.text = "Akbaba • Gizli hatıra"
+	signpost.position = Vector3(0,0.9,0)
+	signpost.font_size = 42
+	signpost.pixel_size = 0.008
+	signpost.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	memory_bird.add_child(signpost)
+	memory_bird.hide()
+
+func _update_memory_bird(delta: float) -> void:
+	if not is_instance_valid(memory_bird):
+		return
+	memory_bird.visible = world_index == 0 and not memory_bird_found
+	if not memory_bird.visible:
+		return
+	memory_phase = fposmod(memory_phase + delta * 0.55, TAU)
+	memory_bird.position = Vector3(-12 + cos(memory_phase)*2.0, 2.2 + sin(memory_phase*2.0)*0.3, 12 + sin(memory_phase)*2.0)
+	memory_bird.rotation.y = -memory_phase
+	for i in range(memory_wings.size()):
+		memory_wings[i].rotation.z = sin(memory_phase*18.0)*0.35 * (-1.0 if i == 0 else 1.0)
+	var distance := Vector2(hero.position.x-memory_bird.position.x,hero.position.z-memory_bird.position.z).length()
+	if distance < 2.8 and not is_instance_valid(school_quiz) and not is_instance_valid(school_feedback):
+		memory_bird_found = true
+		adventure_xp += 50
+		_save_progress()
+		_play_reward_sound()
+		axis = Vector2.ZERO
+		finger = -1
+		reward_dialog = AcceptDialog.new()
+		_apply_dialog_theme(reward_dialog)
+		reward_dialog.title = "İlk Kelimem • Akbaba"
+		reward_dialog.dialog_text = "İlk Kelimem rozeti • +50 XP\n\nKanatlarını aç ve hayallerinin peşinden git!"
+		reward_dialog.ok_button_text = "Maceraya devam"
+		add_child(reward_dialog)
+		reward_dialog.confirmed.connect(_close_reward)
+		reward_dialog.canceled.connect(_close_reward)
+		reward_dialog.popup_centered(Vector2i(720,340))
