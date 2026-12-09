@@ -2935,6 +2935,7 @@ var memory_bird_found := false
 var memory_bird: Node3D
 var memory_wings: Array[Node3D] = []
 var memory_phase := 0.0
+var memory_visit_ready := true
 
 func _setup_memory_bird() -> void:
 	memory_bird = Node3D.new()
@@ -2948,6 +2949,8 @@ func _setup_memory_bird() -> void:
 		wing.position.x = side * 0.25
 		_rounded(wing, Vector3(side*0.62,0,0.12), Vector3(1.4,0.13,0.72), Color("#57473e"))
 		_rounded(wing, Vector3(side*1.12,0,0.22), Vector3(0.75,0.1,0.48), Color("#382f2a"))
+		for feather in range(5):
+			_rounded(wing, Vector3(side*(0.65+feather*0.14),-0.025,0.38+feather*0.035), Vector3(0.18,0.09,0.56-feather*0.045), Color("#302824"))
 		memory_wings.append(wing)
 	var signpost := Label3D.new()
 	signpost.text = "Akbaba • Gizli hatıra"
@@ -2961,7 +2964,7 @@ func _setup_memory_bird() -> void:
 func _update_memory_bird(delta: float) -> void:
 	if not is_instance_valid(memory_bird):
 		return
-	memory_bird.visible = world_index == 0 and not memory_bird_found
+	memory_bird.visible = world_index == 0
 	if not memory_bird.visible:
 		return
 	memory_phase = fposmod(memory_phase + delta * 0.55, TAU)
@@ -2970,17 +2973,22 @@ func _update_memory_bird(delta: float) -> void:
 	for i in range(memory_wings.size()):
 		memory_wings[i].rotation.z = sin(memory_phase*18.0)*0.35 * (-1.0 if i == 0 else 1.0)
 	var distance := Vector2(hero.position.x-memory_bird.position.x,hero.position.z-memory_bird.position.z).length()
-	if distance < 2.8 and not is_instance_valid(school_quiz) and not is_instance_valid(school_feedback):
-		memory_bird_found = true
-		adventure_xp += 50
-		_save_progress()
-		_play_reward_sound()
+	if distance > 5.0:
+		memory_visit_ready = true
+	if distance < 2.8 and memory_visit_ready and not is_instance_valid(reward_dialog) and not is_instance_valid(school_quiz) and not is_instance_valid(school_feedback):
+		memory_visit_ready = false
+		var first_visit := not memory_bird_found
+		if first_visit:
+			memory_bird_found = true
+			adventure_xp += 50
+			_save_progress()
+			_play_reward_sound()
 		axis = Vector2.ZERO
 		finger = -1
 		reward_dialog = AcceptDialog.new()
 		_apply_dialog_theme(reward_dialog)
 		reward_dialog.title = "İlk Kelimem • Akbaba"
-		reward_dialog.dialog_text = "İlk Kelimem rozeti • +50 XP\n\nKanatlarını aç ve hayallerinin peşinden git!"
+		reward_dialog.dialog_text = ("İlk Kelimem rozeti • +50 XP\n\n" if first_visit else "Gökyüzündeki dostun seni bekliyordu!\n\n") + "Babandan sana: Senin ilk kelimen akbabaydı oğlum. Şimdi kanatlarını aç ve hayallerinin peşinden git. Seni çok seviyorum."
 		reward_dialog.ok_button_text = "Maceraya devam"
 		add_child(reward_dialog)
 		reward_dialog.confirmed.connect(_close_reward)
