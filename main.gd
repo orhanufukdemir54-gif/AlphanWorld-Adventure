@@ -73,6 +73,7 @@ var school_review := 0
 var school_feedback: AcceptDialog
 var school_attempts := 0
 var school_correct := 0
+var subject_progress: Dictionary = {}
 var lessons := [
 	["Matematik", "24 taş gerekiyor. 6 taşlık kaç paket almalıyız?", "4 paket", "3 paket", "24 ÷ 6 = 4"],
 	["Fen", "Lambanın yanması için devre nasıl olmalı?", "Kapalı devre", "Açık devre", "Kapalı devrede akım dolaşır."],
@@ -628,7 +629,10 @@ func _open_lesson():
 	var quiz := ConfirmationDialog.new()
 	school_quiz = quiz
 	_apply_dialog_theme(quiz)
-	quiz.title = "%s • %s" % [lesson[0], "Tekrar" if review else "%d/%d" % [index + 1, lessons.size()]]
+	var subject := str(lesson[0])
+	var record: Dictionary = subject_progress.get(subject,{})
+	var level := mini(5,1 + floori(int(record.get("correct",0))/3.0))
+	quiz.title = "%s • Seviye %d • %s" % [subject,level,"Tekrar" if review else "%d/%d" % [index + 1, lessons.size()]]
 	quiz.dialog_text = "%s\n\nHer doğru cevap: %s" % [lesson[1], "Pekiştirme" if review else "+25 XP"]
 	var correct_first := (randi() % 2) == 0
 	quiz.ok_button_text = lesson[2] if correct_first else lesson[3]
@@ -648,6 +652,12 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 		return
 	quiz.queue_free()
 	var explanation := str(lessons[index][4])
+	var subject := str(lessons[index][0])
+	var record: Dictionary = subject_progress.get(subject,{})
+	record["attempts"] = int(record.get("attempts",0))+1
+	if correct:
+		record["correct"] = int(record.get("correct",0))+1
+	subject_progress[subject] = record
 	school_attempts += 1
 	if correct:
 		school_correct += 1
@@ -669,7 +679,7 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	school_feedback = feedback
 	_apply_dialog_theme(feedback)
 	feedback.title = "Harika!" if correct else "Bir ipucu"
-	feedback.dialog_text = "%s\n\nTamamlanan ders: %d/%d" % [status.text, lesson_index, lessons.size()]
+	feedback.dialog_text = "%s\n\nTamamlanan ders: %d/%d\n%s: %d doğru / %d deneme" % [status.text, lesson_index, lessons.size(),subject,int(record.get("correct",0)),int(record.get("attempts",0))]
 	feedback.ok_button_text = "Maceraya dön" if correct and not review and lesson_index % 3 == 0 else ("Sonraki soru" if correct else "Tekrar dene")
 	feedback.add_button("Okula dön", true, "exit")
 	add_child(feedback)
@@ -695,6 +705,7 @@ func _save_progress():
 	cfg.set_value("village","robot",village_robot)
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
+	cfg.set_value("school","subjects",subject_progress)
 	cfg.set_value("school","attempts",school_attempts)
 	cfg.set_value("school","correct",school_correct)
 	cfg.set_value("school","review",school_review)
@@ -720,6 +731,9 @@ func _load_progress():
 		village_materials = maxi(0,int(cfg.get_value("village","materials",0)))
 		village_robot = bool(cfg.get_value("village","robot",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		var saved_subjects = cfg.get_value("school","subjects",{})
+		if saved_subjects is Dictionary:
+			subject_progress = saved_subjects
 		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
 		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
 		school_review = maxi(0, int(cfg.get_value("school","review",0)))
