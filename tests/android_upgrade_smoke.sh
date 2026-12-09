@@ -27,7 +27,7 @@ save=files/alphan_progress.cfg
 if [[ "$mode" == upgrade ]]; then
   adb install before.apk | tee install-before.log
   grep -Fx Success install-before.log
-  check_version 34
+  check_version 100
   app_file mkdir -p files
   cat > fixture.cfg <<'SAVE'
 [progress]
@@ -39,20 +39,25 @@ worlds=[1]
 attempts=4
 correct=3
 review=1
+grade=5
+
+[village]
+built=1
+materials=7
 
 [pet]
 bond=35
 SAVE
   adb shell -T "run-as $pkg sh -c 'cat > $save'" < fixture.cfg
-  adb install -r after.apk | tee install-122.log
+  adb install -r after.apk | tee install-123.log
   app_file cat "$save" > carried.cfg
   cmp fixture.cfg carried.cfg
   echo FIXTURE_RETAINED_IN_UPGRADE
 else
-  adb install after.apk | tee install-122.log
+  adb install after.apk | tee install-123.log
 fi
-grep -Fx Success install-122.log
-check_version 100
+grep -Fx Success install-123.log
+check_version 101
 component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
 [[ "$component" == "$pkg/"* ]]
 started=$SECONDS
@@ -72,7 +77,7 @@ adb shell input tap "$x" "$y"
 sleep 3
 app_file cat "$save" > save-after-menu.txt
 if [[ "$mode" == upgrade ]]; then
-  for line in lesson=2 xp=137 attempts=4 correct=3 review=1 bond=35; do grep -Fx "$line" save-after-menu.txt; done
+  for line in lesson=2 xp=137 attempts=4 correct=3 review=1 grade=5 built=1 materials=7 bond=35; do grep -Fx "$line" save-after-menu.txt; done
   if cmp -s fixture.cfg save-after-menu.txt; then echo "File unchanged: game rewrite unproven" >&2; exit 1; fi
   echo GAME_REOPENED_AND_REWROTE_FIXTURE
 else

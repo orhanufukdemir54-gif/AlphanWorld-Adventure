@@ -21,17 +21,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Get the exact signed APKs from builds 90 and 122
+      - name: Get the exact signed APKs from builds 122 and 123
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir android-lab
           cd android-lab
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16165452563/zip" > before.zip
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16253225574/zip" > after.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16253225574/zip" > before.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16283629270/zip" > after.zip
           sha256sum -c <<'HASHES'
-          beed8dd5bba5faa9317464639ac55e6a66effadd7ee482fe3f8e1a69d584291a  before.zip
-          9c134c1ba42e0bbedf49df9afe35f61be0d8578282e262809ab8cf6dd3926180  after.zip
+          9c134c1ba42e0bbedf49df9afe35f61be0d8578282e262809ab8cf6dd3926180  before.zip
+          fe7d80439ccc629e65aed091627042f34d8efeb712bafcda26c01f464f69da11  after.zip
           HASHES
           unzip -p before.zip AlphanAdventure.apk > before.apk
           unzip -p after.zip AlphanAdventure.apk > after.apk
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Adventure-Android-122-${{ matrix.mode }}
+          name: Adventure-Android-123-${{ matrix.mode }}
           retention-days: 7
           path: |
             android-lab/*.log
