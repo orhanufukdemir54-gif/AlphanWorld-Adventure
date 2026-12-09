@@ -731,6 +731,7 @@ func _save_progress():
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","subjects",subject_progress)
 	cfg.set_value("school","grade",academic_grade)
+	cfg.set_value("coding","stage",coding_stage)
 	cfg.set_value("school","attempts",school_attempts)
 	cfg.set_value("school","correct",school_correct)
 	cfg.set_value("school","review",school_review)
@@ -759,6 +760,7 @@ func _load_progress():
 		village_materials = maxi(0,int(cfg.get_value("village","materials",0)))
 		village_robot = bool(cfg.get_value("village","robot",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		coding_stage = clampi(int(cfg.get_value("coding","stage",0)),0,3)
 		academic_grade = clampi(int(cfg.get_value("school","grade",4)),4,12)
 		var saved_subjects = cfg.get_value("school","subjects",{})
 		if saved_subjects is Dictionary:
@@ -3184,12 +3186,17 @@ func _open_village() -> void:
 	village_dialog.title = "Alphan'ın Hayal Köyü"
 	village_dialog.dialog_text = "Yapılar: %d/4 • Malzeme: %d" % [village_built,village_materials]
 	village_dialog.add_button("Malzeme üret",true,"materials")
+	village_dialog.add_button("Kodlama atölyesi",true,"coding")
 	if not village_robot:
 		village_dialog.add_button("Robot kur (10)",true,"robot")
 	if village_built < 4:
 		village_dialog.dialog_text += "\nSıradaki yapı: " + village_names[village_built] + "\nGerekli deneyim: %d XP (harcanmaz)" % (village_built*50)
 		village_dialog.add_button("İnşa et",true,"build")
 	village_dialog.custom_action.connect(func(action):
+		if action == "coding":
+			_close_village()
+			_open_robot_coding()
+			return
 		if action == "materials":
 			village_materials += 3 if village_robot else 1
 			_save_progress()
@@ -3357,3 +3364,96 @@ func _close_academic_path() -> void:
 	if is_instance_valid(academic_dialog):
 		academic_dialog.queue_free()
 	academic_dialog = null
+
+
+var coding_stage := 0
+var coding_dialog: AcceptDialog
+var coding_commands: Array[Vector2i] = []
+var coding_label: Label
+var coding_targets := [Vector2i(2,0),Vector2i(2,2),Vector2i(3,1)]
+
+func _open_robot_coding() -> void:
+	if is_instance_valid(coding_dialog):
+		return
+	coding_commands.clear()
+	coding_dialog = AcceptDialog.new()
+	_apply_dialog_theme(coding_dialog)
+	coding_dialog.title = "Robotik kodlama • Görev %d/3" % mini(coding_stage+1,3)
+	coding_dialog.ok_button_text = "Kapat"
+	var panel := VBoxContainer.new()
+	coding_dialog.add_child(panel)
+	coding_label = Label.new()
+	coding_label.add_theme_font_size_override("font_size",22)
+	panel.add_child(coding_label)
+	var controls := HBoxContainer.new()
+	panel.add_child(controls)
+	var names := ["Sağ","Sol","İleri","Geri"]
+	var steps := [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
+	for i in range(4):
+		var b := Button.new()
+		b.text = names[i]
+		b.custom_minimum_size = Vector2(100,55)
+		controls.add_child(b)
+		var step: Vector2i = steps[i]
+		b.pressed.connect(func():
+			if coding_commands.size() < 12:
+				coding_commands.append(step)
+				_refresh_coding_board(false)
+		)
+	coding_dialog.add_button("Temizle",true,"clear")
+	coding_dialog.add_button("Çalıştır",true,"run")
+	coding_dialog.custom_action.connect(func(action):
+		if action == "clear":
+			coding_commands.clear()
+			_refresh_coding_board(false)
+		else:
+			_refresh_coding_board(true)
+	)
+	coding_dialog.confirmed.connect(_close_robot_coding)
+	coding_dialog.canceled.connect(_close_robot_coding)
+	add_child(coding_dialog)
+	_refresh_coding_board(false)
+	coding_dialog.popup_centered(Vector2i(720,420))
+
+func _refresh_coding_board(run: bool) -> void:
+	var target: Vector2i = coding_targets[mini(coding_stage,2)]
+	var pos := Vector2i.ZERO
+	var valid := true
+	var sequence := ""
+	for step in coding_commands:
+		sequence += ("→" if step.x == 1 else ("←" if step.x == -1 else ("↑" if step.y == 1 else "↓"))) + " "
+		pos += step
+		if pos.x < 0 or pos.x > 3 or pos.y < 0 or pos.y > 3:
+			valid = false
+	var board := "Robotu R noktasından H hedefine götür.\n"
+	for y in range(3,-1,-1):
+		for x in range(4):
+			var cell := Vector2i(x,y)
+			board += ("R" if cell == (pos if run else Vector2i.ZERO) else ("H" if cell == target else "·")) + "     "
+		board += "\n"
+	board += "Komutlar: " + sequence
+	if run:
+		if valid and pos == target:
+			board += "\nHarika! Algoritman çalıştı."
+			if coding_stage < 3:
+				coding_stage += 1
+				adventure_xp += 30
+				village_materials += 3
+				_save_progress()
+				coding_commands.clear()
+				board += " +30 XP, +3 malzeme. Yeni görev için yeniden aç."
+				coding_dialog.get_ok_button().text = "Sonraki görev"
+				for child in coding_dialog.get_children():
+					if child is VBoxContainer:
+						for control in child.get_children():
+							if control is HBoxContainer:
+								for button in control.get_children():
+									button.disabled = true
+		else:
+			board += "\nYolu kontrol et ve tekrar dene!"
+	coding_label.text = board
+
+func _close_robot_coding() -> void:
+	if is_instance_valid(coding_dialog):
+		coding_dialog.queue_free()
+	coding_dialog = null
