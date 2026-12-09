@@ -946,7 +946,9 @@ func _physics_process(delta):
 		if world_index == 0:
 			_update_mission()
 		else:
-			mission_marker.visible = false
+			mission_marker.visible = not world_rewards.is_empty()
+			if mission_marker.visible:
+				mission_marker.global_position = _premium_target() + Vector3.UP * 2.3
 			var total = 3 if world_index == 1 else 6
 			mission_label.text = ("GÖREVLER\nIşıkları topla" if world_index == 1 else world_tasks[world_index]) + " • %d/%d" % [total-world_rewards.size(),total]
 	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog) or is_instance_valid(challenge_dialog):
@@ -2497,7 +2499,7 @@ func _update_family_animation(delta: float):
 
 func _setup_premium_map(hud: CanvasLayer):
 	var panel := PanelContainer.new()
-	panel.position = Vector2(1080,100)
+	panel.position = Vector2(990,100)
 	panel.size = Vector2(172,172)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
@@ -2531,13 +2533,14 @@ func _setup_premium_map(hud: CanvasLayer):
 			map.draw_circle(point,5,Color("#ffffff"))
 			var target := _premium_target()
 			var marker := (center + Vector2(target.x,target.z)*2.6).clamp(Vector2(8,8),Vector2(164,164))
-			map.draw_line(point,marker,Color("#ffd35a"),2)
-			map.draw_circle(marker,5,Color("#ffd35a"))
+			if world_index == 0 or not world_rewards.is_empty():
+				map.draw_line(point,marker,Color("#ffd35a"),2)
+				map.draw_circle(marker,5,Color("#ffd35a"))
 			var heading := Vector2(-sin(hero.rotation.y),-cos(hero.rotation.y))
 			map.draw_line(point,point+heading*11,Color("#ffffff"),2)
 	)
 	var guide := Label.new()
-	guide.position = Vector2(1010,276)
+	guide.position = Vector2(930,276)
 	guide.size = Vector2(242,58)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	guide.add_theme_font_size_override("font_size",18)
@@ -2720,7 +2723,10 @@ func _premium_target() -> Vector3:
 
 func _premium_guidance() -> String:
 	if world_index != 0:
-		return "Kalan parçalar: %d" % world_rewards.size() if world_rewards.size() > 0 else "Bölge görevini tamamla"
+		if world_rewards.is_empty():
+			return "Bölge görevini tamamla"
+		var distance := hero.global_position.distance_to(_premium_target())
+		return "Parça: %d • %d m" % [world_rewards.size(), roundi(distance)]
 	if not story_earned.has("friend"):
 		return "Bıdık ile ilgilen"
 	if not story_earned.has("student"):
