@@ -1688,7 +1688,8 @@ func _show_world_reward():
 	score.text = "+0 XP"
 	content.add_child(score)
 	_adventure_goal(content,"Dünya koleksiyonu",world_completed.size(),8)
-	_reward_card_label(content,"LEGO koleksiyonuna +5 parça",24,Color("#ffd35a"))
+	_reward_card_label(content,"Yapı taşı koleksiyonuna +5 parça",24,Color("#ffd35a"))
+	_reward_card_label(content,"Toplam: %d parça • Seviye %d" % [_brick_reward_count(), 1 + int(adventure_xp / 100.0)],22,Color("#65e6a2"))
 	add_child(reward_dialog)
 	reward_dialog.confirmed.connect(_close_reward)
 	reward_dialog.canceled.connect(_close_reward)
@@ -1742,13 +1743,24 @@ func _open_world_challenge():
 		["Geri dönüşüm neden önemlidir?", "Kaynakları korur", "Atıkları artırır", "Geri dönüşüm doğayı korur."],
 		["Cesur kelimesinin zıt anlamı nedir?", "Korkak", "Yiğit", "Cesur ve korkak zıt anlamlıdır."]
 	]
-	var question = questions[world_index]
+	var extra_questions = [
+		["", "", "", ""],
+		["Ormanda çöpleri ne yapmalıyız?", "Çöp kutusuna atmalıyız", "Yere bırakmalıyız", "Temiz orman canlıları korur."],
+		["Bir litre kaç mililitredir?", "1000", "100", "Bir litre 1000 mililitredir."],
+		["Dünya'nın doğal uydusu hangisidir?", "Ay", "Mars", "Ay Dünya'nın doğal uydusudur."],
+		["72 bölü 8 kaçtır?", "9", "8", "8 kere 9 eşittir 72."],
+		["Buz ısınınca ne olur?", "Erir", "Donar", "Buz eriyerek sıvı suya dönüşür."],
+		["Bird hangi hayvandır?", "Kuş", "Balık", "Bird İngilizcede kuş demektir."],
+		["Kağıt hangi kutuya atılmalı?", "Kağıt geri dönüşüm kutusuna", "Yere", "Kağıt yeniden kullanılabilir."],
+		["Mutlu kelimesinin zıt anlamı nedir?", "Üzgün", "Neşeli", "Mutlu ve üzgün zıt anlamlıdır."]
+	]
+	var question = extra_questions[world_index] if randi() % 2 == 0 else questions[world_index]
 	challenge_dialog = AcceptDialog.new()
 	_apply_dialog_theme(challenge_dialog)
 	challenge_dialog.title = "BİLGİ KAPISI"
 	challenge_dialog.dialog_text = question[0]
 	challenge_dialog.get_label().add_theme_font_size_override("font_size",32)
-	var first_correct = world_index % 2 == 0
+	var first_correct = randi() % 2 == 0
 	challenge_dialog.ok_button_text = question[1] if first_correct else question[2]
 	challenge_dialog.get_ok_button().add_theme_font_size_override("font_size",28)
 	var other = challenge_dialog.add_button(question[2] if first_correct else question[1],true,"other")
@@ -1773,7 +1785,21 @@ func _finish_challenge(correct: bool, explanation: String):
 		_show_world_reward()
 	else:
 		status.text = "İpucu: " + explanation
-		_open_world_challenge.call_deferred()
+		var hint := AcceptDialog.new()
+		challenge_dialog = hint
+		_apply_dialog_theme(hint)
+		hint.title = "Birlikte öğrenelim"
+		hint.dialog_text = explanation
+		hint.ok_button_text = "Yeniden dene"
+		add_child(hint)
+		var retry := func():
+			if challenge_dialog == hint:
+				challenge_dialog = null
+				hint.queue_free()
+				_open_world_challenge.call_deferred()
+		hint.confirmed.connect(retry)
+		hint.canceled.connect(retry)
+		hint.popup_centered(Vector2i(720,300))
 
 func _setup_adventure_music():
 	adventure_music = AudioStreamPlayer.new()
