@@ -1,6 +1,13 @@
 extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
+var world_ready := false
+var world_loading := false
+var boot_status: Label
+var boot_buttons: Array[Button] = []
+var shadows_enabled := true
+var music_enabled := true
+signal adventure_ready
 var world_index := 0
 var pet_bond := 0
 var adventure_xp := 0
@@ -126,10 +133,40 @@ var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
 
 func _ready():
+	_show_menu()
+	print("ADVENTURE_MENU_READY ms=", Time.get_ticks_msec())
+
+func _enter_adventure(new_game: bool) -> void:
+	if world_loading:
+		return
+	if not world_ready:
+		world_loading = true
+		for button in boot_buttons:
+			button.disabled = true
+		boot_status.text = "Mahalle hazırlanıyor…"
+		# Render the loading message before constructing any 3D content.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _build_world()
+		world_ready = true
+		world_loading = false
+		print("ADVENTURE_WORLD_READY ms=", Time.get_ticks_msec())
+	if new_game:
+		_new_adventure()
+	else:
+		_close_menu()
+	adventure_ready.emit()
+
+func _boot_step(message: String) -> void:
+	boot_status.text = message
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _build_world() -> void:
 	var sun = DirectionalLight3D.new()
 	add_child(sun)
 	daylight = sun
-	sun.shadow_enabled = true
+	sun.shadow_enabled = shadows_enabled
 	sun.directional_shadow_max_distance = 45.0
 	sun.rotation_degrees = Vector3(-48,-35,0)
 	sun.light_color = Color(1.0,0.91,0.77)
@@ -196,6 +233,7 @@ func _ready():
 	cam.position = Vector3(0,5,8)
 	cam.look_at(hero.position)
 	var hud = CanvasLayer.new()
+	hud.hide()
 	add_child(hud)
 	var label = Label.new()
 	label.text = "ALPHAN WORLD | V1.0 PREMIUM\nHareket etmek için ekranda sürükle"
@@ -203,6 +241,7 @@ func _ready():
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
 	status = label
+	await _boot_step("Mahalle hazırlanıyor…")
 	_build_landmarks()
 	mother = _npc("Anne", Vector3(-2,0,-7), Color.PINK)
 	father = _npc("Baba", Vector3(2,0,-7), Color.NAVY_BLUE)
@@ -249,6 +288,7 @@ func _ready():
 	world_info.position = Vector2(24,110)
 	world_info.add_theme_font_size_override("font_size",22)
 	hud.add_child(world_info)
+	await _boot_step("Alphan’ın evi hazırlanıyor…")
 	_build_home()
 	_apply_home_surface_upgrade()
 	_build_my_life_room()
@@ -261,14 +301,17 @@ func _ready():
 	workshop_sign.position = Vector3(2, 1.5, -8)
 	workshop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(workshop_sign)
+	await _boot_step("Park ve sokaklar hazırlanıyor…")
 	_build_park()
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
+	await _boot_step("Okul hazırlanıyor…")
 	_build_school()
 	_spawn_living_neighborhood()
 	_spawn_ambient_traffic()
 	_build_premium_landscape()
+	await _boot_step("Son hazırlıklar…")
 	var drive = Button.new()
 	drive.text = "Araç"
 	drive.position = Vector2(460,590)
@@ -287,6 +330,8 @@ func _ready():
 	_setup_story(hud)
 	_setup_reward_sound()
 	_setup_adventure_music()
+	if not music_enabled:
+		adventure_music.stop()
 	_upgrade_hud(hud)
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
@@ -298,9 +343,10 @@ func _ready():
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_31 nodes=",get_child_count())
-	_show_menu()
+	hud.show()
+	print("ADVENTURE_WORLD_NODES count=", get_child_count())
 func _show_menu():
+	boot_buttons.clear()
 	menu_open = true
 	axis = Vector2.ZERO
 	finger = -1
@@ -308,7 +354,7 @@ func _show_menu():
 	menu_layer.layer = 20
 	add_child(menu_layer)
 	var bg = ColorRect.new()
-	bg.color = Color(0.035,0.075,0.14,0.72)
+	bg.color = Color(0.035,0.075,0.14,0.86 if world_ready else 1.0)
 	menu_layer.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center = CenterContainer.new()
@@ -347,15 +393,20 @@ func _show_menu():
 		style.border_color = Color(0.8,0.65,0.36)
 		button.add_theme_stylebox_override("normal",style)
 		column.add_child(button)
+		boot_buttons.append(button)
 		if title == "Yeni Macera":
-			button.pressed.connect(_new_adventure)
+			button.pressed.connect(_enter_adventure.bind(true))
 		elif title == "Maceraya Devam Et":
 			button.disabled = not FileAccess.file_exists("user://alphan_progress.cfg")
-			button.pressed.connect(_close_menu)
+			button.pressed.connect(_enter_adventure.bind(false))
 		else:
 			button.pressed.connect(_menu_settings)
+	boot_status = Label.new()
+	boot_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boot_status.add_theme_font_size_override("font_size", 20)
+	column.add_child(boot_status)
 	var version = Label.new()
-	version.text = "V1.0 PREMIUM • BUILD 100"
+	version.text = "V1.0.1 PREMIUM"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(version)
 func _new_adventure():
@@ -378,21 +429,29 @@ func _close_menu():
 	finger = -1
 	menu_open = false
 	menu_layer.queue_free()
+	boot_buttons.clear()
 func _menu_settings():
 	var dialog = AcceptDialog.new()
 	_apply_dialog_theme(dialog)
 	dialog.title = "Oyun ayarları"
 	var toggle = CheckButton.new()
 	toggle.text = "Dinamik gölgeler"
-	toggle.button_pressed = daylight.shadow_enabled
-	toggle.toggled.connect(func(enabled): daylight.shadow_enabled = enabled)
+	toggle.button_pressed = shadows_enabled
+	toggle.toggled.connect(func(enabled):
+		shadows_enabled = enabled
+		if is_instance_valid(daylight):
+			daylight.shadow_enabled = enabled
+	)
 	var settings = VBoxContainer.new()
 	dialog.add_child(settings)
 	settings.add_child(toggle)
 	var music_toggle = CheckButton.new()
 	music_toggle.text = "Macera müziği"
-	music_toggle.button_pressed = adventure_music.playing
+	music_toggle.button_pressed = music_enabled
 	music_toggle.toggled.connect(func(enabled):
+		music_enabled = enabled
+		if not is_instance_valid(adventure_music):
+			return
 		if enabled:
 			adventure_music.play()
 		else:
@@ -1008,7 +1067,8 @@ func _unhandled_input(event):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if menu_open:
-			_close_menu()
+			if world_ready and not world_loading:
+				_close_menu()
 		else:
 			_save_progress()
 			_show_menu()
