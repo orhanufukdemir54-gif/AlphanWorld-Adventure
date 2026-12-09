@@ -2583,6 +2583,22 @@ func _build_premium_landscape():
 		var roof_b := _room_prop(Vector3(x+1.27,h+0.55,z),Vector3(3.0,0.18,4.7),Color("#854c3c"))
 		roof_b.rotation.z = -0.38
 		_room_prop(Vector3(x+1.1,h+0.9,z+0.6),Vector3(0.45,1.3,0.45),Color("#a78d77"))
+	# Decorative river beyond the playable boundary; no gameplay collision changes.
+	var river := _room_prop(Vector3(0,0.18,41),Vector3(76,0.12,7),Color("#387e89"))
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color("#387e89")
+	water.roughness = 0.28
+	water.metallic = 0.15
+	river.material_override = water
+	for bank_z in [37.2,44.8]:
+		_room_prop(Vector3(0,0.36,bank_z),Vector3(76,0.55,0.7),Color("#a39b86"))
+		_room_prop(Vector3(0,0.68,bank_z),Vector3(76,0.12,0.85),Color("#d0c5ae"))
+	for bridge_x in [-14.0,14.0]:
+		_room_prop(Vector3(bridge_x,0.85,41),Vector3(3.4,0.4,9.5),Color("#b3a38d"))
+		for dx in [-1.55,1.55]:
+			_room_prop(Vector3(bridge_x+dx,1.5,41),Vector3(0.15,0.15,9.5),Color("#514c43"))
+			for j in range(7):
+				_room_prop(Vector3(bridge_x+dx,1.15,36.7+float(j)*1.4),Vector3(0.13,0.7,0.13),Color("#514c43"))
 	# Layered distant hills beyond the playable boundary.
 	for i in range(12):
 		var angle := float(i) * TAU / 12.0
