@@ -292,6 +292,7 @@ func _ready():
 	_setup_memory_bird()
 	_setup_sky_treasures()
 	_setup_village()
+	_setup_social_neighborhood()
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -584,6 +585,8 @@ func _jump():
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if world_index == 0 and not driving and _talk_social_neighbor():
+		return
 	if world_index == 0 and not driving and hero.position.distance_to(Vector3(18,0,-18)) < 4.0:
 		_open_village()
 		return
@@ -718,6 +721,7 @@ func _save_progress():
 		cfg.load("user://alphan_progress.backup.cfg")
 	cfg.set_value("memory","first_word",memory_bird_found)
 	cfg.set_value("memory","sky_quest",sky_quest_done)
+	cfg.set_value("social","met",social_met)
 	cfg.set_value("village","built",village_built)
 	cfg.set_value("village","materials",village_materials)
 	cfg.set_value("village","robot",village_robot)
@@ -745,6 +749,9 @@ func _load_progress():
 	if result == OK:
 		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
 		sky_quest_done = bool(cfg.get_value("memory","sky_quest",false))
+		var saved_met = cfg.get_value("social","met",[])
+		if saved_met is Array:
+			social_met.assign(saved_met)
 		village_built = clampi(int(cfg.get_value("village","built",0)),0,4)
 		village_materials = maxi(0,int(cfg.get_value("village","materials",0)))
 		village_robot = bool(cfg.get_value("village","robot",false))
@@ -1111,6 +1118,7 @@ func _physics_process(delta):
 	_update_family_animation(delta)
 	_update_memory_bird(delta)
 	_update_sky_treasures(delta)
+	_update_social_neighborhood(delta)
 	if is_instance_valid(village_root):
 		village_root.visible = world_index == 0
 	if mother != null and father != null:
@@ -3236,3 +3244,77 @@ func _adaptive_review_index() -> int:
 		if absf(score-best_score) < 0.0001:
 			candidates.append(i)
 	return candidates[school_review % candidates.size()] if not candidates.is_empty() else 0
+
+
+var social_people: Array[Node3D] = []
+var social_met: Array[int] = []
+var social_names := ["Öğretmen","Efe","Zeynep","Deniz"]
+var social_root: Node3D
+var social_ball: Node3D
+var social_bike: Node3D
+var social_park: Node3D
+var social_dialog: AcceptDialog
+
+func _setup_social_neighborhood() -> void:
+	var positions := [Vector3(5,0,19),Vector3(-6,0,16),Vector3(-18,0,5),Vector3(-18,0,-5)]
+	for i in range(positions.size()):
+		social_people.append(_npc(social_names[i],positions[i],Color.from_hsv(float(i)*0.21,0.55,0.85)))
+	social_root = Node3D.new()
+	add_child(social_root)
+	social_ball = Node3D.new()
+	social_root.add_child(social_ball)
+	social_ball.position = Vector3(-18,0.4,8)
+	_rounded(social_ball,Vector3.ZERO,Vector3(0.65,0.65,0.65),Color("#f4f4f4"))
+	social_bike = Node3D.new()
+	social_root.add_child(social_bike)
+	social_bike.position = Vector3(-20,0,-8)
+	for x in [-0.65,0.65]:
+		_rounded(social_bike,Vector3(x,0.42,0),Vector3(0.8,0.8,0.15),Color("#25333b"))
+	_rounded(social_bike,Vector3(0,0.65,0),Vector3(1.2,0.16,0.15),Color("#e35b46"))
+	_rounded(social_bike,Vector3(0.5,1.0,0),Vector3(0.12,0.7,0.12),Color("#e35b46"))
+	_rounded(social_bike,Vector3(-0.25,1.0,0),Vector3(0.45,0.12,0.3),Color("#25333b"))
+	social_park = Node3D.new()
+	social_root.add_child(social_park)
+	social_park.position = Vector3(-23,0,-15)
+	for x in [-1.5,1.5]:
+		_rounded(social_park,Vector3(x,1.5,0),Vector3(0.2,3,0.2),Color("#48a6ba"))
+	_rounded(social_park,Vector3(0,3,0),Vector3(3.2,0.2,0.2),Color("#48a6ba"))
+	for x in [-0.45,0.45]:
+		_rounded(social_park,Vector3(x,1.8,0),Vector3(0.06,2.2,0.06),Color("#b6b6b6"))
+	_rounded(social_park,Vector3(0,0.7,0),Vector3(1.1,0.15,0.55),Color("#f5bc43"))
+
+func _update_social_neighborhood(_delta: float) -> void:
+	if not is_instance_valid(social_root):
+		return
+	social_root.visible = world_index == 0
+	for person in social_people:
+		person.visible = world_index == 0
+	social_ball.visible = adventure_xp >= 100 and social_met.size() >= 1
+	social_bike.visible = adventure_xp >= 200 and social_met.size() >= 2
+	social_park.visible = adventure_xp >= 300 and social_met.size() >= 3
+
+func _talk_social_neighbor() -> bool:
+	if is_instance_valid(social_dialog):
+		return true
+	for i in range(social_people.size()):
+		if hero.position.distance_to(social_people[i].position) > 2.8:
+			continue
+		if not social_met.has(i):
+			social_met.append(i)
+			_save_progress()
+		axis = Vector2.ZERO
+		social_dialog = AcceptDialog.new()
+		_apply_dialog_theme(social_dialog)
+		social_dialog.title = social_names[i]
+		social_dialog.dialog_text = ["Merhaba Alphan! Okulda birlikte yeni şeyler öğrenelim.","Selam! Futbol oynamayı sever misin?","Merhaba! Birlikte bisiklet parkuru keşfedelim.","Haydi mahallemizi güzelleştirelim!"][i] + "\n\nTanışılan kişi: %d/4\nTop: 100 XP + 1 tanışma\nBisiklet: 200 XP + 2 tanışma\nPark: 300 XP + 3 tanışma" % social_met.size()
+		add_child(social_dialog)
+		social_dialog.confirmed.connect(_close_social_dialog)
+		social_dialog.canceled.connect(_close_social_dialog)
+		social_dialog.popup_centered(Vector2i(720,340))
+		return true
+	return false
+
+func _close_social_dialog() -> void:
+	if is_instance_valid(social_dialog):
+		social_dialog.queue_free()
+	social_dialog = null
