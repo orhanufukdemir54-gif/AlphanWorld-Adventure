@@ -1039,7 +1039,10 @@ func _physics_process(delta):
 				var offset = hero.position-parent.position
 				if offset.length()<5.0 and offset.length()>0.5:
 					parent.rotation.y = lerp_angle(parent.rotation.y,atan2(-offset.x,-offset.z),minf(delta*4,1))
-	var focus = hero.global_position + Vector3.UP * 0.65
+	var planar_velocity := Vector3(hero.velocity.x, 0.0, hero.velocity.z)
+	var look_ahead := planar_velocity.limit_length(8.0) * 0.16
+	var focus = hero.global_position + Vector3.UP * 0.85 + look_ahead
+	cam.fov = lerpf(cam.fov, 58.0 + clampf(planar_velocity.length() - 5.0, 0.0, 7.0) * 0.85, 1.0 - exp(-delta * 4.0))
 	if not camera_focus_ready or camera_focus.distance_to(focus) > 12.0:
 		camera_focus = focus
 		camera_focus_ready = true
@@ -1049,11 +1052,12 @@ func _physics_process(delta):
 	ray.exclude = [hero.get_rid()]
 	var hit = get_world_3d().direct_space_state.intersect_ray(ray)
 	if not hit.is_empty():
-		wanted = hit.position + hit.normal*0.25
+		wanted = hit.position + hit.normal*0.35
 	if cam.global_position.distance_to(wanted) > 15.0:
 		cam.global_position = wanted
 	else:
-		cam.global_position = cam.global_position.lerp(wanted,1.0-exp(-delta*8.0))
+		var camera_response := 18.0 if not hit.is_empty() else 7.0
+		cam.global_position = cam.global_position.lerp(wanted,1.0-exp(-delta*camera_response))
 	if cam.global_position.distance_to(camera_focus) > 0.1:
 		cam.look_at(camera_focus)
 
@@ -1394,7 +1398,7 @@ func _update_hero_animation(amount: float, speed: float, delta: float):
 				return
 	if is_instance_valid(hero_animation):
 		hero_animation.stop()
-	var bob := sin(gait_phase*2.0)*0.025*gait_blend if hero.is_on_floor() else 0.0
+	var bob := (sin(gait_phase*2.0)*0.035*gait_blend + sin(hero_idle_phase)*0.012*(1.0-gait_blend)) if hero.is_on_floor() else 0.0
 	hero_model.position.y = -0.9 + bob
 	_pose_gait(gait_blend, speed, delta)
 
