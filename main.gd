@@ -581,12 +581,16 @@ func _npc(title: String, at: Vector3, tint: Color) -> Node3D:
 	n.add_child(tag)
 	return n
 func _jump():
+	if _gameplay_blocked():
+		return
 	if memory_flight_time > 0.0:
 		memory_flight_time = 0.0
 		return
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if _gameplay_blocked():
+		return
 	if world_index == 0 and not driving and _talk_social_neighbor():
 		return
 	if world_index == 0 and not driving and hero.position.distance_to(Vector3(18,0,-18)) < 4.0:
@@ -999,6 +1003,9 @@ func _box(at: Vector3, dimensions: Vector3, tint: Color):
 		collision.shape = bounds
 		obstacle.add_child(collision)
 func _unhandled_input(event):
+	if not menu_open and _gameplay_blocked():
+		_reset_gameplay_input()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if menu_open:
 			_close_menu()
@@ -1025,6 +1032,9 @@ func _unhandled_input(event):
 	elif event is InputEventScreenDrag and event.index == camera_finger:
 		camera_yaw -= event.relative.x*0.008
 func _physics_process(delta):
+	if _gameplay_blocked():
+		_reset_gameplay_input()
+		return
 	if not menu_open and is_instance_valid(mission_label):
 		if world_index == 0:
 			_update_mission()
@@ -1347,6 +1357,8 @@ func _setup_progression(hud: CanvasLayer):
 	hud.add_child(inventory)
 	inventory.pressed.connect(_show_inventory)
 func _activate_power():
+	if _gameplay_blocked():
+		return
 	if menu_open or power_cooldown > 0:
 		return
 	power_time = 5.0
@@ -3665,3 +3677,22 @@ func _close_memory_game() -> void:
 	if is_instance_valid(memory_game_dialog):
 		memory_game_dialog.queue_free()
 	memory_game_dialog = null
+
+
+func _gameplay_blocked() -> bool:
+	if menu_open:
+		return true
+	for child in get_children():
+		if child is Window and child.visible and not child.is_queued_for_deletion():
+			return true
+	return false
+
+func _reset_gameplay_input() -> void:
+	axis = Vector2.ZERO
+	finger = -1
+	camera_finger = -1
+	if is_instance_valid(hero):
+		hero.velocity.x = 0.0
+		hero.velocity.z = 0.0
+	if is_instance_valid(stick_knob):
+		stick_knob.position = Vector2(48,48)
