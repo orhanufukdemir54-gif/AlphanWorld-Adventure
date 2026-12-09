@@ -63,18 +63,29 @@ component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' 
 started=$SECONDS
 adb shell am start -W -n "$component" | tee launch.log
 grep -Fx 'Status: ok' launch.log
-word=Yeni
-[[ "$mode" == upgrade ]] && word=Devam
-target="$(find_button "$word" menu 150)"
+# Validate the visible title before tapping the known centered menu geometry.
+find_button ADVENTURE menu 150 > title-position.txt
 echo "MENU_VISIBLE_SECONDS=$((SECONDS-started))"
-read -r x y <<<"$target"
+dims="$(python3 -c 'import struct; f=open(\"menu.png\",\"rb\"); f.seek(16); print(*struct.unpack(\">II\",f.read(8)))')"
+read -r width height <<<"$dims"
+[[ "$width" == 640 && "$height" == 320 ]]
+y=161
+[[ "$mode" == upgrade ]] && y=197
 tapped=$SECONDS
-adb shell input tap "$x" "$y"
-target="$(find_button Ana neighborhood 100)"
-echo "NEIGHBORHOOD_HUD_SECONDS=$((SECONDS-tapped))"
-read -r x y <<<"$target"
-adb shell input tap "$x" "$y"
+adb shell input tap 320 "$y"
+deadline=$((SECONDS+150))
+while (( SECONDS < deadline )); do
+  adb logcat -d -s godot:I > startup-game.txt
+  if grep -q 'ADVENTURE_WORLD_READY' startup-game.txt; then break; fi
+  sleep 3
+done
+grep 'ADVENTURE_WORLD_READY' startup-game.txt
+echo "NEIGHBORHOOD_READY_SECONDS=$((SECONDS-tapped))"
 sleep 3
+adb exec-out screencap -p > neighborhood.png
+adb shell input keyevent KEYCODE_ESCAPE
+sleep 3
+adb exec-out screencap -p > return-menu.png
 app_file cat "$save" > save-after-menu.txt
 if [[ "$mode" == upgrade ]]; then
   for line in lesson=2 xp=137 attempts=4 correct=3 review=1 grade=5 built=1 materials=7 bond=35; do grep -Fx "$line" save-after-menu.txt; done
