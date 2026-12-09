@@ -66,7 +66,13 @@ grep -Fx 'Status: ok' launch.log
 # Validate the visible title before tapping the known centered menu geometry.
 find_button ADVENTURE menu 150 > title-position.txt
 echo "MENU_VISIBLE_SECONDS=$((SECONDS-started))"
-dims="$(python3 -c 'import struct; f=open(\"menu.png\",\"rb\"); f.seek(16); print(*struct.unpack(\">II\",f.read(8)))')"
+dims="$(python3 - <<'PYPNG'
+import struct
+with open("menu.png", "rb") as image:
+    image.seek(16)
+    print(*struct.unpack(">II", image.read(8)))
+PYPNG
+)"
 read -r width height <<<"$dims"
 [[ "$width" == 640 && "$height" == 320 ]]
 y=161
