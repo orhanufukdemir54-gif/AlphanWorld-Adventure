@@ -3193,12 +3193,17 @@ func _open_village() -> void:
 	village_dialog.add_button("Kodlama atölyesi",true,"coding")
 	village_dialog.add_button("Zihin Akademisi",true,"mind")
 	village_dialog.add_button("Gelişim raporu",true,"learning_report")
+	village_dialog.add_button("Hafıza oyunu",true,"memory_game")
 	if not village_robot:
 		village_dialog.add_button("Robot kur (10)",true,"robot")
 	if village_built < 4:
 		village_dialog.dialog_text += "\nSıradaki yapı: " + village_names[village_built] + "\nGerekli deneyim: %d XP (harcanmaz)" % (village_built*50)
 		village_dialog.add_button("İnşa et",true,"build")
 	village_dialog.custom_action.connect(func(action):
+		if action == "memory_game":
+			_close_village()
+			_open_memory_game()
+			return
 		if action == "learning_report":
 			_close_village()
 			_open_learning_report()
@@ -3583,3 +3588,80 @@ func _open_learning_report() -> void:
 	report.canceled.connect(func(): report.queue_free())
 	add_child(report)
 	report.popup_centered(Vector2i(720,440))
+
+
+var memory_game_dialog: AcceptDialog
+var memory_game_sequence: Array[int] = []
+var memory_game_input: Array[int] = []
+var memory_game_label: Label
+var memory_game_buttons: Array[Button] = []
+var memory_game_colors := ["Kırmızı","Mavi","Yeşil","Sarı"]
+
+func _open_memory_game() -> void:
+	if is_instance_valid(memory_game_dialog):
+		return
+	memory_game_sequence.clear()
+	memory_game_input.clear()
+	memory_game_buttons.clear()
+	var rec: Dictionary = mind_profile.get("Hafıza",{})
+	var length := clampi(3 + floori(int(rec.get("streak",0))/2.0),3,7)
+	for i in range(length):
+		memory_game_sequence.append(randi_range(0,3))
+	memory_game_dialog = AcceptDialog.new()
+	_apply_dialog_theme(memory_game_dialog)
+	memory_game_dialog.title = "Renk hafızası"
+	var panel := VBoxContainer.new()
+	memory_game_dialog.add_child(panel)
+	memory_game_label = Label.new()
+	var sequence := ""
+	for color_index in memory_game_sequence:
+		sequence += memory_game_colors[color_index] + "  "
+	memory_game_label.text = "Sırayı hatırla:\n" + sequence
+	panel.add_child(memory_game_label)
+	var ready_button := Button.new()
+	ready_button.text = "Hazırım"
+	panel.add_child(ready_button)
+	var controls := HBoxContainer.new()
+	panel.add_child(controls)
+	for i in range(4):
+		var b := Button.new()
+		b.text = memory_game_colors[i]
+		b.custom_minimum_size = Vector2(110,55)
+		b.disabled = true
+		controls.add_child(b)
+		memory_game_buttons.append(b)
+		var choice := i
+		b.pressed.connect(func(): _memory_game_choose(choice))
+	ready_button.pressed.connect(func():
+		ready_button.disabled = true
+		memory_game_label.text = "Hatırladığın sırayla renkleri seç."
+		for b in memory_game_buttons:
+			b.disabled = false
+	)
+	memory_game_dialog.confirmed.connect(_close_memory_game)
+	memory_game_dialog.canceled.connect(_close_memory_game)
+	add_child(memory_game_dialog)
+	memory_game_dialog.popup_centered(Vector2i(720,340))
+
+func _memory_game_choose(choice: int) -> void:
+	if memory_game_input.size() >= memory_game_sequence.size():
+		return
+	memory_game_input.append(choice)
+	memory_game_label.text = "Seçilen: %d/%d" % [memory_game_input.size(),memory_game_sequence.size()]
+	if memory_game_input.size() != memory_game_sequence.size():
+		return
+	var correct := memory_game_input == memory_game_sequence
+	var rec: Dictionary = mind_profile.get("Hafıza",{})
+	rec["attempts"] = int(rec.get("attempts",0))+1
+	rec["correct"] = int(rec.get("correct",0))+(1 if correct else 0)
+	rec["streak"] = int(rec.get("streak",0))+1 if correct else 0
+	mind_profile["Hafıza"] = rec
+	_save_progress()
+	memory_game_label.text = "Harika, sırayı hatırladın!" if correct else "Güzel deneme! Yeni bir sırayla tekrar oynayabilirsin."
+	for b in memory_game_buttons:
+		b.disabled = true
+
+func _close_memory_game() -> void:
+	if is_instance_valid(memory_game_dialog):
+		memory_game_dialog.queue_free()
+	memory_game_dialog = null
