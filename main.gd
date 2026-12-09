@@ -2565,6 +2565,24 @@ func _update_ambient_traffic(delta: float):
 func _build_premium_landscape():
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 812
+	# Amasya-inspired distant riverfront skyline, outside the playable area.
+	for i in range(10):
+		var x := -27.0 + float(i) * 6.0
+		var z := 34.0 + rng.randf_range(0.0, 2.0)
+		var h := rng.randf_range(3.8, 5.5)
+		_room_prop(Vector3(x,h*0.5,z),Vector3(4.8,h,4.2),Color("#e9dfcc"))
+		_room_prop(Vector3(x,0.45,z),Vector3(4.9,0.9,4.3),Color("#827c70"))
+		for floor_index in range(2):
+			var y := 1.4 + float(floor_index)*1.7
+			for dx in [-1.45,0.0,1.45]:
+				_room_prop(Vector3(x+dx,y,z-2.13),Vector3(0.92,1.15,0.10),Color("#514136"))
+				_room_prop(Vector3(x+dx,y,z-2.20),Vector3(0.70,0.91,0.06),Color("#7298a6"))
+				_room_prop(Vector3(x+dx,y,z-2.25),Vector3(0.045,0.91,0.04),Color("#f0e5cf"))
+		var roof_a := _room_prop(Vector3(x-1.27,h+0.55,z),Vector3(3.0,0.18,4.7),Color("#854c3c"))
+		roof_a.rotation.z = 0.38
+		var roof_b := _room_prop(Vector3(x+1.27,h+0.55,z),Vector3(3.0,0.18,4.7),Color("#854c3c"))
+		roof_b.rotation.z = -0.38
+		_room_prop(Vector3(x+1.1,h+0.9,z+0.6),Vector3(0.45,1.3,0.45),Color("#a78d77"))
 	# Layered distant hills beyond the playable boundary.
 	for i in range(12):
 		var angle := float(i) * TAU / 12.0
