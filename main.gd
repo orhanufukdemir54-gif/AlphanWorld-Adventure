@@ -260,6 +260,7 @@ func _ready():
 	_setup_premium_map(hud)
 	_load_progress()
 	_setup_memory_bird()
+	_setup_sky_treasures()
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -669,6 +670,7 @@ func _save_progress():
 	if cfg.load("user://alphan_progress.cfg") != OK:
 		cfg.load("user://alphan_progress.backup.cfg")
 	cfg.set_value("memory","first_word",memory_bird_found)
+	cfg.set_value("memory","sky_quest",sky_quest_done)
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
@@ -691,6 +693,7 @@ func _load_progress():
 		result = cfg.load("user://alphan_progress.backup.cfg")
 	if result == OK:
 		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
+		sky_quest_done = bool(cfg.get_value("memory","sky_quest",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
 		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
@@ -1050,6 +1053,7 @@ func _physics_process(delta):
 	_update_ambient_traffic(delta)
 	_update_family_animation(delta)
 	_update_memory_bird(delta)
+	_update_sky_treasures(delta)
 	if mother != null and father != null:
 		mother.position = Vector3(-2.5 + sin(patrol_time * 0.4) * 0.35,1,-3.4)
 		father.position = Vector3(2.1 + sin(patrol_time * 0.35) * 0.3,1,-3.4)
@@ -2947,6 +2951,8 @@ var memory_wings: Array[Node3D] = []
 var memory_phase := 0.0
 var memory_visit_ready := true
 var memory_flight_time := 0.0
+var sky_treasures: Array[Node3D] = []
+var sky_quest_done := false
 
 func _setup_memory_bird() -> void:
 	memory_bird = Node3D.new()
@@ -3014,3 +3020,39 @@ func _update_memory_bird(delta: float) -> void:
 		reward_dialog.confirmed.connect(_close_reward)
 		reward_dialog.canceled.connect(_close_reward)
 		reward_dialog.popup_centered(Vector2i(720,340))
+
+
+func _setup_sky_treasures() -> void:
+	if sky_quest_done:
+		return
+	for at in [Vector3(-12,7,8),Vector3(-7,7,4),Vector3(0,7,0),Vector3(7,7,4),Vector3(12,7,8)]:
+		var treasure := Node3D.new()
+		add_child(treasure)
+		treasure.position = at
+		_rounded(treasure, Vector3.ZERO, Vector3(0.7,0.7,0.7), Color("#ffd35a"))
+		var glow := Label3D.new()
+		glow.text = "★"
+		glow.font_size = 96
+		glow.pixel_size = 0.012
+		glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		glow.modulate = Color.GOLD
+		treasure.add_child(glow)
+		treasure.hide()
+		sky_treasures.append(treasure)
+
+func _update_sky_treasures(delta: float) -> void:
+	for treasure in sky_treasures.duplicate():
+		treasure.visible = world_index == 0 and memory_flight_time > 0.0
+		if not treasure.visible:
+			continue
+		treasure.rotate_y(delta * 2.0)
+		if hero.global_position.distance_to(treasure.global_position) < 1.7:
+			sky_treasures.erase(treasure)
+			treasure.queue_free()
+			_play_reward_sound()
+			status.text = "Gökyüzü yıldızları: %d/5" % (5-sky_treasures.size())
+			if sky_treasures.is_empty() and not sky_quest_done:
+				sky_quest_done = true
+				adventure_xp += 100
+				_save_progress()
+				status.text = "Gökyüzü Kaşifi! +100 XP"
