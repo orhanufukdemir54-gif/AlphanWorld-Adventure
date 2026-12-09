@@ -261,6 +261,7 @@ func _ready():
 	_load_progress()
 	_setup_memory_bird()
 	_setup_sky_treasures()
+	_setup_village()
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
@@ -553,6 +554,9 @@ func _jump():
 	if hero.is_on_floor() and not driving:
 		hero.velocity.y = 7
 func _talk():
+	if world_index == 0 and not driving and hero.position.distance_to(Vector3(18,0,-18)) < 4.0:
+		_open_village()
+		return
 	if world_index == 0 and not driving and hero.position.distance_to(Vector3(0, 0, 20)) < 4.0:
 		axis = Vector2.ZERO
 		_open_lesson()
@@ -671,6 +675,7 @@ func _save_progress():
 		cfg.load("user://alphan_progress.backup.cfg")
 	cfg.set_value("memory","first_word",memory_bird_found)
 	cfg.set_value("memory","sky_quest",sky_quest_done)
+	cfg.set_value("village","built",village_built)
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
@@ -694,6 +699,7 @@ func _load_progress():
 	if result == OK:
 		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
 		sky_quest_done = bool(cfg.get_value("memory","sky_quest",false))
+		village_built = clampi(int(cfg.get_value("village","built",0)),0,4)
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
 		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
@@ -1054,6 +1060,8 @@ func _physics_process(delta):
 	_update_family_animation(delta)
 	_update_memory_bird(delta)
 	_update_sky_treasures(delta)
+	if is_instance_valid(village_root):
+		village_root.visible = world_index == 0
 	if mother != null and father != null:
 		mother.position = Vector3(-2.5 + sin(patrol_time * 0.4) * 0.35,1,-3.4)
 		father.position = Vector3(2.1 + sin(patrol_time * 0.35) * 0.3,1,-3.4)
@@ -3056,3 +3064,78 @@ func _update_sky_treasures(delta: float) -> void:
 				adventure_xp += 100
 				_save_progress()
 				status.text = "Gökyüzü Kaşifi! +100 XP"
+
+
+var village_root: Node3D
+var village_built := 0
+var village_names := ["Alphan'ın Evi","Bıdık'ın Kulübesi","Akbaba Yuvası","Köy Bahçesi"]
+var village_dialog: AcceptDialog
+
+func _setup_village() -> void:
+	village_root = Node3D.new()
+	add_child(village_root)
+	var marker := Label3D.new()
+	marker.text = "Hayal Köyü • Konuş tuşu"
+	marker.position = Vector3(18,2,-18)
+	marker.font_size = 48
+	marker.pixel_size = 0.012
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	village_root.add_child(marker)
+	for i in range(village_built):
+		_build_village_item(i)
+
+func _build_village_item(i: int) -> void:
+	var at := Vector3(15 + (i%2)*7,0,-23 + floori(i/2.0)*7)
+	match i:
+		0:
+			_rounded(village_root,at+Vector3(0,1.2,0),Vector3(3.5,2.4,3.5),Color("#f0d1a0"))
+			_rounded(village_root,at+Vector3(0,2.65,0),Vector3(3.9,0.65,3.9),Color("#a44b38"))
+			_rounded(village_root,at+Vector3(0,0.8,1.78),Vector3(0.8,1.6,0.12),Color("#754c32"))
+		1:
+			_rounded(village_root,at+Vector3(0,0.45,0),Vector3(1.4,0.9,1.4),Color("#c58e57"))
+			_rounded(village_root,at+Vector3(0,1,0),Vector3(1.6,0.3,1.6),Color("#537c92"))
+		2:
+			_rounded(village_root,at+Vector3(0,1.5,0),Vector3(0.35,3,0.35),Color("#795338"))
+			_rounded(village_root,at+Vector3(0,3,0),Vector3(1.6,0.35,1.6),Color("#b18a55"))
+		3:
+			for j in range(6):
+				_rounded(village_root,at+Vector3((j%3)-1,0.25,floori(j/3.0)),Vector3(0.6,0.5,0.6),Color("#59a647"))
+	var label := Label3D.new()
+	label.text = village_names[i]
+	label.position = at+Vector3(0,3.7,0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 32
+	label.pixel_size = 0.009
+	village_root.add_child(label)
+
+func _open_village() -> void:
+	if is_instance_valid(village_dialog):
+		return
+	axis = Vector2.ZERO
+	village_dialog = AcceptDialog.new()
+	_apply_dialog_theme(village_dialog)
+	village_dialog.title = "Alphan'ın Hayal Köyü"
+	village_dialog.dialog_text = "Yapılar: %d/4" % village_built
+	if village_built < 4:
+		village_dialog.dialog_text += "\nSıradaki yapı: " + village_names[village_built] + "\nGerekli deneyim: %d XP (harcanmaz)" % (village_built*50)
+		village_dialog.add_button("İnşa et",true,"build")
+	village_dialog.custom_action.connect(func(_action):
+		if village_built < 4 and adventure_xp >= village_built*50:
+			_build_village_item(village_built)
+			village_built += 1
+			_save_progress()
+			_play_reward_sound()
+			status.text = "Yeni yapı tamamlandı!"
+		else:
+			status.text = "Daha fazla macera ile deneyim kazan."
+		_close_village()
+	)
+	village_dialog.confirmed.connect(_close_village)
+	village_dialog.canceled.connect(_close_village)
+	add_child(village_dialog)
+	village_dialog.popup_centered(Vector2i(720,340))
+
+func _close_village() -> void:
+	if is_instance_valid(village_dialog):
+		village_dialog.queue_free()
+	village_dialog = null
