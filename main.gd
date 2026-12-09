@@ -2614,6 +2614,43 @@ func _build_premium_landscape():
 		hill.material_override = mat
 		add_child(hill)
 		hill.position = Vector3(cos(angle)*48,-4,sin(angle)*48)
+	# Instanced tree trunks and layered crowns for a richer skyline.
+	var tree_rng := RandomNumberGenerator.new()
+	tree_rng.seed = 127
+	var tree_positions: Array[Vector3] = []
+	for i in range(28):
+		tree_positions.append(Vector3(-29.0 + float(i % 14)*4.4,0,30.0 if i < 14 else 46.0))
+	for layer in range(3):
+		var batch := MultiMeshInstance3D.new()
+		var instances := MultiMesh.new()
+		instances.transform_format = MultiMesh.TRANSFORM_3D
+		instances.use_colors = true
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 1.0
+		if layer == 0:
+			var trunk := CylinderMesh.new()
+			trunk.top_radius = 0.13
+			trunk.bottom_radius = 0.24
+			trunk.height = 3.2
+			trunk.radial_segments = 8
+			trunk.material = material
+			instances.mesh = trunk
+		else:
+			var canopy := SphereMesh.new()
+			canopy.radial_segments = 12
+			canopy.rings = 8
+			canopy.material = material
+			instances.mesh = canopy
+		instances.instance_count = tree_positions.size()
+		for i in range(tree_positions.size()):
+			var p := tree_positions[i]
+			var dimensions := Vector3.ONE if layer == 0 else Vector3(2.7,2.3,2.5) * (1.0 if layer == 1 else 0.75)
+			p.y = 1.6 if layer == 0 else (3.1 if layer == 1 else 4.1)
+			instances.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(dimensions),p))
+			instances.set_instance_color(i,Color("#76563c") if layer == 0 else Color("#315d39").lerp(Color("#79994e"),tree_rng.randf()))
+		batch.multimesh = instances
+		add_child(batch)
 	# Reusable instanced foliage, with no additional physics bodies.
 	var foliage := MultiMeshInstance3D.new()
 	var multi := MultiMesh.new()
