@@ -103,7 +103,22 @@ var lessons := [
 	["Din kültürü","İhtiyacı olan komşumuza yardım etmek hangi davranıştır?","Yardımlaşma","Bencillik","Yardımlaşma güzel bir davranıştır."],
 	["Matematik","6 metreye 4 metre bahçenin alanı kaç metrekaredir?","24","20","Alan = 6 × 4 = 24."],
 	["Fen","Mıknatıs hangisini çeker?","Demir çivi","Tahta kaşık","Demir mıknatıstan etkilenir."],
-	["Fen","Bir cismin kütlesini hangi araçla ölçeriz?","Terazi","Termometre","Terazi kütleyi ölçer."]
+	["Fen","Bir cismin kütlesini hangi araçla ölçeriz?","Terazi","Termometre","Terazi kütleyi ölçer."],
+	["Matematik","Bir ev için 125 tuğla, okul için 375 tuğla gerekiyor. Toplam?","500","450","125 + 375 = 500."],
+	["Matematik","48 metrelik çiti 6 eşit parçaya ayır. Her parça?","8 m","6 m","48 ÷ 6 = 8."],
+	["Matematik","Bir karenin kenarı 9 m. Çevresi?","36 m","81 m","Çevre 4 × 9 = 36."],
+	["Matematik","2500 gram kaç kilogram ve gramdır?","2 kg 500 g","25 kg","1000 gram bir kilogramdır."],
+	["Fen","Dünya Güneş çevresindeki dolanımını yaklaşık ne kadar sürede tamamlar?","1 yıl","1 gün","Yaklaşık 365 gün sürer."],
+	["Fen","Kayaçların ekonomik değeri olanlarına ne denir?","Maden","Bulut","Madenler ekonomik değeri olan doğal kaynaklardır."],
+	["Fen","Hangi besin protein bakımından zengindir?","Yumurta","Şeker","Yumurta protein içerir."],
+	["Fen","Pil, ampul ve kabloya ek olarak devreyi açıp kapatan parça?","Anahtar","Mıknatıs","Anahtar devreyi kontrol eder."],
+	["Türkçe","Köyün yolları tertemizdi. Tertemiz sözcüğü neyi vurgular?","Temizliğin derecesini","Yolun uzunluğunu","Pekiştirme anlamı güçlendirir."],
+	["Türkçe","Alphan kitap okudu ve not aldı. Kaç eylem var?","İki","Bir","Okudu ve aldı."],
+	["İngilizce","Robotuna dur demek için hangi komutu verirsin?","Stop","Jump","Stop dur demektir."],
+	["İngilizce","I can swim ne demektir?","Yüzebilirim","Koşabilirim","Swim yüzmek demektir."],
+	["Sosyal bilgiler","Aile geçmişini öğrenmek için hangi kaynak yararlıdır?","Eski aile fotoğrafları","Hava tahmini","Fotoğraflar geçmişe dair kanıt sağlar."],
+	["Sosyal bilgiler","Deprem sırasında bina içindeysen ne yapmalısın?","Çök, kapan, tutun","Merdivene koş","Güvenli yerde çök, kapan, tutun."],
+	["İnsan hakları","Köyde anlaşmazlık olursa ilk ne yapılmalı?","Konuşarak çözüm aranmalı","Kavga edilmeli","Barışçıl çözüm herkesin hakkını gözetir."]
 ]
 var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
@@ -624,7 +639,7 @@ func _open_lesson():
 	if is_instance_valid(school_quiz) or is_instance_valid(school_feedback):
 		return
 	var review := learned
-	var index := school_review % lessons.size() if review else lesson_index
+	var index := _adaptive_review_index() if review else lesson_index
 	var lesson: Array = lessons[index]
 	var quiz := ConfirmationDialog.new()
 	school_quiz = quiz
@@ -667,9 +682,12 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 			school_review += 1
 		elif index == lesson_index:
 			adventure_xp += 25
+			village_materials += 2
 			lesson_index += 1
 			learned = lesson_index >= lessons.size()
 		status.text = "Doğru! " + explanation
+		if not review:
+			status.text += " • +2 köy malzemesi"
 		if learned and not review:
 			status.text += " • Bilgi kahramanı!"
 	else:
@@ -3202,3 +3220,19 @@ func _build_village_robot() -> void:
 		_rounded(village_root,at+Vector3(side*0.55,0.8,0),Vector3(0.22,0.75,0.22),Color("#8297a8"))
 		_rounded(village_root,at+Vector3(side*0.23,0.25,0),Vector3(0.28,0.5,0.35),Color("#344b60"))
 		_rounded(village_root,at+Vector3(side*0.17,1.6,0.34),Vector3(0.12,0.12,0.08),Color("#36e5ff"))
+
+
+func _adaptive_review_index() -> int:
+	var best_score := -1.0
+	var candidates: Array[int] = []
+	for i in range(lessons.size()):
+		var record: Dictionary = subject_progress.get(str(lessons[i][0]),{})
+		var attempts := int(record.get("attempts",0))
+		var correct := int(record.get("correct",0))
+		var score := 1.0 - float(correct+1)/float(attempts+2)
+		if score > best_score + 0.0001:
+			best_score = score
+			candidates.clear()
+		if absf(score-best_score) < 0.0001:
+			candidates.append(i)
+	return candidates[school_review % candidates.size()] if not candidates.is_empty() else 0
