@@ -13,21 +13,25 @@ permissions:
 
 jobs:
   exact-apks:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, upgrade]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Get the exact signed APKs from builds 83 and 90
+      - name: Get the exact signed APKs from builds 90 and 122
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir android-lab
           cd android-lab
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16058777175/zip" > before.zip
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16165452563/zip" > after.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16165452563/zip" > before.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16253225574/zip" > after.zip
           sha256sum -c <<'HASHES'
-          852cd66a9e29b84ea64f4802c0a29b31f7a94fa8029ce55df84edc1ebb33281a  before.zip
-          beed8dd5bba5faa9317464639ac55e6a66effadd7ee482fe3f8e1a69d584291a  after.zip
+          beed8dd5bba5faa9317464639ac55e6a66effadd7ee482fe3f8e1a69d584291a  before.zip
+          9c134c1ba42e0bbedf49df9afe35f61be0d8578282e262809ab8cf6dd3926180  after.zip
           HASHES
           unzip -p before.zip AlphanAdventure.apk > before.apk
           unzip -p after.zip AlphanAdventure.apk > after.apk
@@ -50,7 +54,7 @@ jobs:
           test -s "$ANDROID_AVD_HOME/adventure-ci.ini"
           "$SDK/emulator/emulator" -list-avds | grep -Fx adventure-ci
           adb start-server
-          "$SDK/emulator/emulator" -avd adventure-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swangle -accel on > android-lab/emulator.log 2>&1 &
+          "$SDK/emulator/emulator" -avd adventure-ci -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 -gpu swangle -accel on > android-lab/emulator.log 2>&1 &
           emulator_pid=$!
           for ((i=0; i<90; i++)); do
             if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then break; fi
@@ -66,7 +70,7 @@ jobs:
       - name: Install, upgrade in place and reopen the existing save
         run: |
           command -v tesseract || { sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; }
-          bash tests/android_upgrade_smoke.sh android-lab
+          bash tests/android_upgrade_smoke.sh android-lab "${{ matrix.mode }}"
       - name: Capture diagnostic logs
         if: always()
         run: |
@@ -75,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Adventure-Android-upgrade-evidence
+          name: Adventure-Android-122-${{ matrix.mode }}
           retention-days: 7
           path: |
             android-lab/*.log
