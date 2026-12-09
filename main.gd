@@ -981,7 +981,11 @@ func _physics_process(delta):
 	hero.position.x = clampf(hero.position.x,-27,27)
 	hero.position.z = clampf(hero.position.z,-27,27)
 	if cat != null:
-		var target = Vector3(hero.position.x,50.0 if world_index > 0 else 0.0,hero.position.z)+Vector3(1,0,1)
+		var target = Vector3(hero.position.x,50.0 if world_index > 0 else 0.0,hero.position.z)+Vector3(1.25,0,1.25).rotated(Vector3.UP,hero.rotation.y)
+		var cat_distance := cat.position.distance_to(target)
+		var cat_speed := clampf(cat_distance * 1.25, 1.4, 5.5)
+		if world_index == 0 and pet_energy < 20.0 and cat_distance < 4.0:
+			target = cat.position
 		if cat_animation != null:
 			var desired = "walk" if cat.position.distance_to(target)>1.1 else "idle"
 			for clip in cat_animation.get_animation_list():
@@ -1000,7 +1004,7 @@ func _physics_process(delta):
 				var query = PhysicsRayQueryParameters3D.create(origin,origin+step*0.85)
 				query.exclude = [hero.get_rid()]
 				if space.intersect_ray(query).is_empty():
-					cat.position += step*delta*3
+					cat.position += step * minf(delta * cat_speed, maxf(0.0, cat.position.distance_to(target) - 0.9))
 					break
 	for coin in coins.duplicate():
 		coin.rotate_y(delta*2)
