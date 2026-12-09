@@ -676,6 +676,8 @@ func _save_progress():
 	cfg.set_value("memory","first_word",memory_bird_found)
 	cfg.set_value("memory","sky_quest",sky_quest_done)
 	cfg.set_value("village","built",village_built)
+	cfg.set_value("village","materials",village_materials)
+	cfg.set_value("village","robot",village_robot)
 	cfg.set_value("premium","outfit",premium_outfit)
 	cfg.set_value("progress","lesson",lesson_index)
 	cfg.set_value("school","attempts",school_attempts)
@@ -700,6 +702,8 @@ func _load_progress():
 		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
 		sky_quest_done = bool(cfg.get_value("memory","sky_quest",false))
 		village_built = clampi(int(cfg.get_value("village","built",0)),0,4)
+		village_materials = maxi(0,int(cfg.get_value("village","materials",0)))
+		village_robot = bool(cfg.get_value("village","robot",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
 		school_attempts = maxi(0, int(cfg.get_value("school","attempts",0)))
 		school_correct = clampi(int(cfg.get_value("school","correct",0)),0,school_attempts)
@@ -3068,6 +3072,8 @@ func _update_sky_treasures(delta: float) -> void:
 
 var village_root: Node3D
 var village_built := 0
+var village_materials := 0
+var village_robot := false
 var village_names := ["Alphan'ın Evi","Bıdık'ın Kulübesi","Akbaba Yuvası","Köy Bahçesi"]
 var village_dialog: AcceptDialog
 
@@ -3083,6 +3089,8 @@ func _setup_village() -> void:
 	village_root.add_child(marker)
 	for i in range(village_built):
 		_build_village_item(i)
+	if village_robot:
+		_build_village_robot()
 
 func _build_village_item(i: int) -> void:
 	var at := Vector3(15 + (i%2)*7,0,-23 + floori(i/2.0)*7)
@@ -3115,12 +3123,28 @@ func _open_village() -> void:
 	village_dialog = AcceptDialog.new()
 	_apply_dialog_theme(village_dialog)
 	village_dialog.title = "Alphan'ın Hayal Köyü"
-	village_dialog.dialog_text = "Yapılar: %d/4" % village_built
+	village_dialog.dialog_text = "Yapılar: %d/4 • Malzeme: %d" % [village_built,village_materials]
+	village_dialog.add_button("Malzeme üret",true,"materials")
+	if not village_robot:
+		village_dialog.add_button("Robot kur (10)",true,"robot")
 	if village_built < 4:
 		village_dialog.dialog_text += "\nSıradaki yapı: " + village_names[village_built] + "\nGerekli deneyim: %d XP (harcanmaz)" % (village_built*50)
 		village_dialog.add_button("İnşa et",true,"build")
-	village_dialog.custom_action.connect(func(_action):
-		if village_built < 4 and adventure_xp >= village_built*50:
+	village_dialog.custom_action.connect(func(action):
+		if action == "materials":
+			village_materials += 3 if village_robot else 1
+			_save_progress()
+			status.text = "Malzeme üretildi!"
+		elif action == "robot":
+			if not village_robot and village_materials >= 10:
+				village_materials -= 10
+				village_robot = true
+				_build_village_robot()
+				_save_progress()
+				status.text = "Robot hazır! Üretim artık üç kat hızlı."
+			else:
+				status.text = "Robot için 10 malzeme gerekli."
+		elif village_built < 4 and adventure_xp >= village_built*50:
 			_build_village_item(village_built)
 			village_built += 1
 			_save_progress()
@@ -3139,3 +3163,13 @@ func _close_village() -> void:
 	if is_instance_valid(village_dialog):
 		village_dialog.queue_free()
 	village_dialog = null
+
+
+func _build_village_robot() -> void:
+	var at := Vector3(18,0,-20)
+	_rounded(village_root,at+Vector3(0,0.8,0),Vector3(0.8,0.9,0.6),Color("#548bb4"))
+	_rounded(village_root,at+Vector3(0,1.55,0),Vector3(0.75,0.55,0.65),Color("#b8d6e5"))
+	for side in [-1.0,1.0]:
+		_rounded(village_root,at+Vector3(side*0.55,0.8,0),Vector3(0.22,0.75,0.22),Color("#8297a8"))
+		_rounded(village_root,at+Vector3(side*0.23,0.25,0),Vector3(0.28,0.5,0.35),Color("#344b60"))
+		_rounded(village_root,at+Vector3(side*0.17,1.6,0.34),Vector3(0.12,0.12,0.08),Color("#36e5ff"))
