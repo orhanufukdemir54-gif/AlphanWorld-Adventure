@@ -2747,6 +2747,12 @@ func _setup_premium_map(hud: CanvasLayer):
 			var heading := Vector2(-sin(hero.rotation.y),-cos(hero.rotation.y))
 			map.draw_line(point,point+heading*11,Color("#ffffff"),2)
 	)
+	var expand := Button.new()
+	expand.text = "Haritayı aç"
+	expand.position = Vector2(990,345)
+	expand.size = Vector2(172,42)
+	hud.add_child(expand)
+	expand.pressed.connect(_open_city_atlas)
 	var guide := Label.new()
 	guide.position = Vector2(930,276)
 	guide.size = Vector2(242,58)
@@ -2762,6 +2768,7 @@ func _setup_premium_map(hud: CanvasLayer):
 	refresh.timeout.connect(func():
 		panel.visible = not menu_open
 		guide.visible = panel.visible
+		expand.visible = panel.visible
 		if panel.visible:
 			guide.text = _premium_guidance()
 			map.queue_redraw()
@@ -3773,3 +3780,56 @@ func _reset_gameplay_input() -> void:
 		hero.velocity.z = 0.0
 	if is_instance_valid(stick_knob):
 		stick_knob.position = Vector2(48,48)
+
+
+func _open_city_atlas() -> void:
+	if _gameplay_blocked():
+		return
+	var dialog := AcceptDialog.new()
+	_apply_dialog_theme(dialog)
+	dialog.title = "Alphan • Şehir haritası"
+	dialog.ok_button_text = "Maceraya dön"
+	var layout := VBoxContainer.new()
+	dialog.add_child(layout)
+	var atlas := Control.new()
+	atlas.custom_minimum_size = Vector2(680,420)
+	atlas.clip_contents = true
+	layout.add_child(atlas)
+	var zoom := HSlider.new()
+	zoom.min_value = 0.8
+	zoom.max_value = 2.0
+	zoom.step = 0.1
+	zoom.value = 1.0
+	layout.add_child(zoom)
+	var legend := Label.new()
+	legend.text = "Beyaz: Alphan   •   Altın: Görev yönü   •   Kaydırıcı: Yakınlaştır"
+	layout.add_child(legend)
+	atlas.draw.connect(func():
+		var center := atlas.size * 0.5
+		var scale_factor := 5.0 * zoom.value
+		atlas.draw_rect(Rect2(Vector2.ZERO,atlas.size),Color("#243e39"))
+		if world_index == 0:
+			atlas.draw_rect(Rect2(center+Vector2(-35,-30)*scale_factor,Vector2(70,60)*scale_factor),Color("#65856a"))
+			atlas.draw_rect(Rect2(center+Vector2(-3,-30)*scale_factor,Vector2(6,60)*scale_factor),Color("#9b9d99"))
+			atlas.draw_rect(Rect2(center+Vector2(-30,-2)*scale_factor,Vector2(60,4)*scale_factor),Color("#9b9d99"))
+			atlas.draw_rect(Rect2(center+Vector2(-38,37.5)*scale_factor,Vector2(76,7)*scale_factor),Color("#438eaa"))
+			var places := [Vector3(0,0,-5),Vector3(0,0,20),Vector3(12,0,9),Vector3(-23,0,-15),Vector3(18,0,-18)]
+			var names := ["Ev","Okul","Keşif parkı","Mahalle parkı","Köy"]
+			for i in range(places.size()):
+				var p: Vector3 = places[i]
+				var marker := center + Vector2(p.x,p.z)*scale_factor
+				atlas.draw_circle(marker,8,Color("#e8c38c"))
+				atlas.draw_string(ThemeDB.fallback_font,marker+Vector2(12,-8),names[i],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
+		if is_instance_valid(hero):
+			var point := center+Vector2(hero.position.x,hero.position.z)*scale_factor
+			var target := _premium_target()
+			var destination := center+Vector2(target.x,target.z)*scale_factor
+			atlas.draw_line(point,destination,Color("#ffd35a"),3,true)
+			atlas.draw_circle(destination,7,Color("#ffd35a"))
+			atlas.draw_circle(point,7,Color.WHITE)
+	)
+	zoom.value_changed.connect(func(_value): atlas.queue_redraw())
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(740,540))
