@@ -3192,12 +3192,17 @@ func _open_village() -> void:
 	village_dialog.add_button("Malzeme üret",true,"materials")
 	village_dialog.add_button("Kodlama atölyesi",true,"coding")
 	village_dialog.add_button("Zihin Akademisi",true,"mind")
+	village_dialog.add_button("Gelişim raporu",true,"learning_report")
 	if not village_robot:
 		village_dialog.add_button("Robot kur (10)",true,"robot")
 	if village_built < 4:
 		village_dialog.dialog_text += "\nSıradaki yapı: " + village_names[village_built] + "\nGerekli deneyim: %d XP (harcanmaz)" % (village_built*50)
 		village_dialog.add_button("İnşa et",true,"build")
 	village_dialog.custom_action.connect(func(action):
+		if action == "learning_report":
+			_close_village()
+			_open_learning_report()
+			return
 		if action == "mind":
 			_close_village()
 			_open_mind_academy()
@@ -3534,3 +3539,47 @@ func _close_mind_academy() -> void:
 	if is_instance_valid(mind_dialog):
 		mind_dialog.queue_free()
 	mind_dialog = null
+
+
+func _open_learning_report() -> void:
+	var report := AcceptDialog.new()
+	_apply_dialog_theme(report)
+	report.title = "Kişisel gelişim raporu"
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(600,300)
+	report.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	var heading := Label.new()
+	heading.text = "Okul: %d. sınıf • Robotik: %d/3 görev" % [academic_grade,coding_stage]
+	rows.add_child(heading)
+	for group in ["Dersler","Zihin alıştırmaları"]:
+		var label := Label.new()
+		label.text = group
+		rows.add_child(label)
+		var data: Dictionary = subject_progress if group == "Dersler" else mind_profile
+		if data.is_empty():
+			var empty := Label.new()
+			empty.text = "Henüz etkinlik kaydı yok."
+			rows.add_child(empty)
+		for key in data.keys():
+			var rec: Dictionary = data[key]
+			var attempts := int(rec.get("attempts",0))
+			var correct := int(rec.get("correct",0))
+			var item := Label.new()
+			item.text = "%s: %d doğru / %d deneme" % [str(key),correct,attempts]
+			rows.add_child(item)
+			if attempts >= 3:
+				var bar := ProgressBar.new()
+				bar.max_value = 100
+				bar.value = 100.0*float(correct)/float(attempts)
+				rows.add_child(bar)
+	var note := Label.new()
+	note.text = "Yalnızca oyun içi etkinlik kayıtlarıdır. IQ ölçümü değildir."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(note)
+	report.confirmed.connect(func(): report.queue_free())
+	report.canceled.connect(func(): report.queue_free())
+	add_child(report)
+	report.popup_centered(Vector2i(720,440))
