@@ -732,6 +732,7 @@ func _save_progress():
 	cfg.set_value("school","subjects",subject_progress)
 	cfg.set_value("school","grade",academic_grade)
 	cfg.set_value("coding","stage",coding_stage)
+	cfg.set_value("mind","profile",mind_profile)
 	cfg.set_value("school","attempts",school_attempts)
 	cfg.set_value("school","correct",school_correct)
 	cfg.set_value("school","review",school_review)
@@ -760,6 +761,9 @@ func _load_progress():
 		village_materials = maxi(0,int(cfg.get_value("village","materials",0)))
 		village_robot = bool(cfg.get_value("village","robot",false))
 		lesson_index = clampi(int(cfg.get_value("progress","lesson",0)),0,lessons.size())
+		var saved_mind = cfg.get_value("mind","profile",{})
+		if saved_mind is Dictionary:
+			mind_profile = saved_mind
 		coding_stage = clampi(int(cfg.get_value("coding","stage",0)),0,3)
 		academic_grade = clampi(int(cfg.get_value("school","grade",4)),4,12)
 		var saved_subjects = cfg.get_value("school","subjects",{})
@@ -3187,12 +3191,17 @@ func _open_village() -> void:
 	village_dialog.dialog_text = "Yapılar: %d/4 • Malzeme: %d" % [village_built,village_materials]
 	village_dialog.add_button("Malzeme üret",true,"materials")
 	village_dialog.add_button("Kodlama atölyesi",true,"coding")
+	village_dialog.add_button("Zihin Akademisi",true,"mind")
 	if not village_robot:
 		village_dialog.add_button("Robot kur (10)",true,"robot")
 	if village_built < 4:
 		village_dialog.dialog_text += "\nSıradaki yapı: " + village_names[village_built] + "\nGerekli deneyim: %d XP (harcanmaz)" % (village_built*50)
 		village_dialog.add_button("İnşa et",true,"build")
 	village_dialog.custom_action.connect(func(action):
+		if action == "mind":
+			_close_village()
+			_open_mind_academy()
+			return
 		if action == "coding":
 			_close_village()
 			_open_robot_coding()
@@ -3457,3 +3466,71 @@ func _close_robot_coding() -> void:
 	if is_instance_valid(coding_dialog):
 		coding_dialog.queue_free()
 	coding_dialog = null
+
+
+var mind_profile: Dictionary = {}
+var mind_dialog: AcceptDialog
+var mind_tasks := [
+	["Mantık","2, 4, 6, ?","8","9","Her adımda 2 ekleniyor."],
+	["Uzamsal","Kuzeye bakarken sağa dönersen hangi yöne bakarsın?","Doğu","Batı","Kuzeyin sağı doğudur."],
+	["Sözel","Elma, armut, kalem: hangisi farklı?","Kalem","Armut","Kalem meyve değildir."],
+	["Sayısal","3 kutuda dörder taş var. Toplam kaç taş?","12","7","3 × 4 = 12."],
+	["Strateji","10 malzemen var. Köprü 6, ev 8 istiyor. Önce köprü yaparsan kaç kalır?","4","2","10 - 6 = 4."],
+	["Mantık","3, 6, 12, 24, ?","48","36","Her sayı öncekinin iki katı."],
+	["Uzamsal","Doğuya iki, batıya bir adım atarsan başlangıca göre neredesin?","Bir adım doğuda","Bir adım batıda","2 - 1 = 1."],
+	["Sözel","Kuş için yuva, arı için nedir?","Kovan","Ahır","Arılar kovanda yaşayabilir."],
+	["Sayısal","4 paket 6 taş içeriyor. Yarısını kullanırsan kaç kalır?","12","18","4 × 6 ÷ 2 = 12."],
+	["Strateji","İki yol var: 8+3 adım veya 5+4 adım. Hangisi kısa?","5+4","8+3","9 adım, 11 adımdan kısa."]
+]
+
+func _open_mind_academy() -> void:
+	if is_instance_valid(mind_dialog):
+		return
+	var chosen := 0
+	var least := 2147483647
+	for i in range(5):
+		var rec: Dictionary = mind_profile.get(mind_tasks[i][0],{})
+		var count := int(rec.get("attempts",0))
+		if count < least:
+			least = count
+			chosen = i
+	var record: Dictionary = mind_profile.get(mind_tasks[chosen][0],{})
+	if int(record.get("streak",0)) >= 2:
+		chosen += 5
+	var task: Array = mind_tasks[chosen]
+	mind_dialog = AcceptDialog.new()
+	_apply_dialog_theme(mind_dialog)
+	mind_dialog.title = "Zihin Akademisi • " + str(task[0])
+	mind_dialog.dialog_text = str(task[1]) + "\n\nSüre sınırı yok. Düşün ve dene!"
+	mind_dialog.ok_button_text = "Kapat"
+	var first := randi()%2 == 0
+	mind_dialog.add_button(str(task[2] if first else task[3]),true,"a")
+	mind_dialog.add_button(str(task[3] if first else task[2]),true,"b")
+	mind_dialog.custom_action.connect(func(action):
+		var correct: bool = (action == "a") == first
+		var key := str(task[0])
+		var rec: Dictionary = mind_profile.get(key,{})
+		rec["attempts"] = int(rec.get("attempts",0))+1
+		rec["correct"] = int(rec.get("correct",0))+(1 if correct else 0)
+		rec["streak"] = int(rec.get("streak",0))+1 if correct else 0
+		mind_profile[key] = rec
+		_save_progress()
+		_close_mind_academy()
+		mind_dialog = AcceptDialog.new()
+		_apply_dialog_theme(mind_dialog)
+		mind_dialog.title = "Güzel çalışma!" if correct else "Birlikte öğrenelim"
+		mind_dialog.dialog_text = str(task[4]) + "\n\nBu bir beceri alıştırmasıdır, IQ testi değildir."
+		mind_dialog.confirmed.connect(_close_mind_academy)
+		mind_dialog.canceled.connect(_close_mind_academy)
+		add_child(mind_dialog)
+		mind_dialog.popup_centered(Vector2i(620,280))
+	)
+	mind_dialog.confirmed.connect(_close_mind_academy)
+	mind_dialog.canceled.connect(_close_mind_academy)
+	add_child(mind_dialog)
+	mind_dialog.popup_centered(Vector2i(720,340))
+
+func _close_mind_academy() -> void:
+	if is_instance_valid(mind_dialog):
+		mind_dialog.queue_free()
+	mind_dialog = null
