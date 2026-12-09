@@ -3343,7 +3343,9 @@ func _talk_social_neighbor() -> bool:
 			continue
 		if not social_met.has(i):
 			social_met.append(i)
+			adventure_xp += 20
 			_save_progress()
+			_play_reward_sound()
 		axis = Vector2.ZERO
 		social_dialog = AcceptDialog.new()
 		_apply_dialog_theme(social_dialog)
@@ -3351,10 +3353,14 @@ func _talk_social_neighbor() -> bool:
 		social_dialog.dialog_text = ["Merhaba Alphan! Okulda birlikte yeni şeyler öğrenelim.","Selam! Futbol oynamayı sever misin?","Merhaba! Birlikte bisiklet parkuru keşfedelim.","Haydi mahallemizi güzelleştirelim!"][i] + "\n\nTanışılan kişi: %d/4\nTop: 100 XP + 1 tanışma\nBisiklet: 200 XP + 2 tanışma\nPark: 300 XP + 3 tanışma" % social_met.size()
 		add_child(social_dialog)
 		if i == 0:
+			social_dialog.add_button("Ders çalış",true,"lesson")
 			social_dialog.add_button("Okul yolculuğum",true,"academic")
-			social_dialog.custom_action.connect(func(_action):
+			social_dialog.custom_action.connect(func(action):
 				_close_social_dialog()
-				_open_academic_path()
+				if action == "lesson":
+					_open_lesson.call_deferred()
+				else:
+					_open_academic_path.call_deferred()
 			)
 		social_dialog.confirmed.connect(_close_social_dialog)
 		social_dialog.canceled.connect(_close_social_dialog)
