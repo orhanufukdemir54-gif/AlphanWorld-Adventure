@@ -301,63 +301,119 @@ func _ready():
 	print("WORLD_READY_BUILD_31 nodes=",get_child_count())
 	_show_menu()
 func _show_menu():
+	if is_instance_valid(menu_layer) and not menu_layer.is_queued_for_deletion():
+		return
 	menu_open = true
 	axis = Vector2.ZERO
 	finger = -1
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
 	add_child(menu_layer)
-	var bg = ColorRect.new()
-	bg.color = Color(0.035,0.075,0.14,0.72)
+	var bg := ColorRect.new()
+	bg.color = Color("#101e32")
 	menu_layer.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center = CenterContainer.new()
-	bg.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var column = VBoxContainer.new()
-	column.custom_minimum_size.x = 420
+	var art := Control.new()
+	bg.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.draw.connect(func():
+		var w := art.size.x
+		var h := art.size.y
+		for i in range(32):
+			var t := float(i)/32.0
+			art.draw_rect(Rect2(0,h*t,w,h/32.0+1),Color("#152c49").lerp(Color("#547e88"),t))
+		art.draw_circle(Vector2(w*0.23,h*0.29),h*0.13,Color("#efc77d"))
+		for i in range(3):
+			var y := h*(0.55+float(i)*0.13)
+			var points := PackedVector2Array([Vector2(0,h),Vector2(0,y),Vector2(w*0.12,y-h*0.20),Vector2(w*0.28,y-h*0.04),Vector2(w*0.43,y-h*0.22),Vector2(w*0.61,y),Vector2(w,h),Vector2(0,h)])
+			art.draw_colored_polygon(points,[Color("#526e7c"),Color("#365866"),Color("#203f4c")][i])
+		art.draw_rect(Rect2(w*0.51,0,w*0.49,h),Color("#101e32"))
+		art.draw_line(Vector2(w*0.51,0),Vector2(w*0.51,h),Color("#b38c50"),2)
+	)
+	art.resized.connect(art.queue_redraw)
+	var brand := VBoxContainer.new()
+	bg.add_child(brand)
+	brand.set_anchor(SIDE_LEFT,0.045)
+	brand.set_anchor(SIDE_RIGHT,0.48)
+	brand.set_anchor(SIDE_TOP,0.17)
+	brand.add_theme_constant_override("separation",8)
+	_signature_menu_label(brand,"A L P H A N",56,Color("#fff0ca"))
+	_signature_menu_label(brand,"W O R L D",46,Color("#fff0ca"))
+	_signature_menu_label(brand,"A D V E N T U R E",22,Color("#efc77d"))
+	_signature_menu_label(brand,"Evinden başlayan büyük macera",21,Color.WHITE)
+	var column := VBoxContainer.new()
+	bg.add_child(column)
+	column.set_anchor(SIDE_LEFT,0.56)
+	column.set_anchor(SIDE_RIGHT,0.95)
+	column.set_anchor(SIDE_TOP,0.13)
 	column.add_theme_constant_override("separation",14)
-	center.add_child(column)
-	var heading = Label.new()
-	heading.text = "ALPHAN WORLD\nADVENTURE"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size",52)
-	heading.add_theme_color_override("font_color",Color(1,0.84,0.48))
-	column.add_child(heading)
-	heading.modulate.a = 0.0
-	create_tween().tween_property(heading,"modulate:a",1.0,0.8)
-	var subtitle = Label.new()
-	subtitle.text = "Evinden başlayan büyük macera"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size",24)
-	column.add_child(subtitle)
-	var dedication = Label.new()
-	dedication.text = "Canım oğluma, babasından sevgiyle..."
-	dedication.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(dedication)
-	for title in ["Yeni Macera","Maceraya Devam Et","Ayarlar"]:
-		var button = Button.new()
-		button.text = title
-		button.custom_minimum_size.y = 64
-		button.add_theme_font_size_override("font_size",23)
-		var style = StyleBoxFlat.new()
-		style.bg_color = Color(0.10,0.19,0.30)
+	_signature_menu_label(column,"MACERAN SENİ BEKLİYOR",22,Color("#efc77d"))
+	_signature_menu_label(column,"Hoş geldin, Alphan!",34,Color.WHITE)
+	var has_save := FileAccess.file_exists("user://alphan_progress.cfg") or FileAccess.file_exists("user://alphan_progress.backup.cfg")
+	var resume := _signature_menu_button(column,"Maceraya devam et",true)
+	resume.disabled = not has_save
+	resume.pressed.connect(_close_menu)
+	var fresh := _signature_menu_button(column,"Yeni macera",not has_save)
+	fresh.pressed.connect(func():
+		if not has_save:
+			_new_adventure()
+			return
+		var confirm := ConfirmationDialog.new()
+		_apply_dialog_theme(confirm)
+		confirm.title = "Yeni macera"
+		confirm.dialog_text = "Mevcut ilerlemen sıfırlanabilir. Devam etmek istiyor musun?"
+		confirm.ok_button_text = "Yeni macera başlat"
+		confirm.cancel_button_text = "Vazgeç"
+		add_child(confirm)
+		confirm.confirmed.connect(func(): 
+			confirm.queue_free()
+			_new_adventure()
+		)
+		confirm.canceled.connect(confirm.queue_free)
+		confirm.popup_centered(Vector2i(580,240))
+	)
+	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
+	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 129",14,Color("#9aafc2"))
+	column.modulate.a = 0.0
+	create_tween().tween_property(column,"modulate:a",1.0,0.45)
+
+func _signature_menu_label(parent: VBoxContainer, value: String, font_size: int, tint: Color) -> void:
+	var label := Label.new()
+	label.text = value
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",tint)
+	parent.add_child(label)
+
+func _signature_menu_button(parent: VBoxContainer, value: String, primary: bool) -> Button:
+	var button := Button.new()
+	button.text = value
+	button.custom_minimum_size.y = 66
+	button.add_theme_font_size_override("font_size",24)
+	for state in ["normal","hover","pressed","disabled","focus"]:
+		var style := StyleBoxFlat.new()
 		style.set_corner_radius_all(12)
 		style.set_border_width_all(1)
-		style.border_color = Color(0.8,0.65,0.36)
-		button.add_theme_stylebox_override("normal",style)
-		column.add_child(button)
-		if title == "Yeni Macera":
-			button.pressed.connect(_new_adventure)
-		elif title == "Maceraya Devam Et":
-			button.disabled = not FileAccess.file_exists("user://alphan_progress.cfg")
-			button.pressed.connect(_close_menu)
-		else:
-			button.pressed.connect(_menu_settings)
-	var version = Label.new()
-	version.text = "V1.0 PREMIUM • BUILD 100"
-	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(version)
+		style.border_color = Color("#d8b16c") if primary else Color("#49647e")
+		style.bg_color = Color("#d8b16c") if primary else Color("#20364e")
+		if state == "hover":
+			style.bg_color = style.bg_color.lightened(0.13)
+		elif state == "pressed":
+			style.bg_color = style.bg_color.darkened(0.16)
+		elif state == "disabled":
+			style.bg_color = Color("#29384a")
+		elif state == "focus":
+			style.bg_color = Color.TRANSPARENT
+			style.set_border_width_all(2)
+		button.add_theme_stylebox_override(state,style)
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		button.add_theme_color_override(state,Color("#172435") if primary else Color.WHITE)
+	button.add_theme_color_override("font_disabled_color",Color("#8292a3"))
+	parent.add_child(button)
+	return button
+
 func _new_adventure():
 	lesson_index = 0
 	school_review = 0
