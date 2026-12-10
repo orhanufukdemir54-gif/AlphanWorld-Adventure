@@ -1,6 +1,15 @@
 extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
+var world_ready := false
+var world_loading := false
+var menu_status: Label
+var menu_buttons: Array[Button] = []
+var menu_shadows := true
+var menu_music := true
+var menu_volume_db := -8.0
+signal adventure_ready
+const SAVE_PATHS := ["user://alphan_progress.cfg", "user://alphan_progress.backup.cfg", "user://alphan_progress.cfg.bak"]
 var world_index := 0
 var pet_bond := 0
 var adventure_xp := 0
@@ -126,10 +135,37 @@ var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
 
 func _ready():
+	_show_menu()
+	print("ADVENTURE_MENU_READY ms=", Time.get_ticks_msec())
+
+func _enter_adventure(fresh: bool) -> void:
+	if world_loading:
+		return
+	if not world_ready:
+		world_loading = true
+		for button in menu_buttons:
+			button.disabled = true
+		await _boot_step("Mahalle hazırlanıyor…")
+		await _build_world()
+		world_ready = true
+		world_loading = false
+		print("ADVENTURE_WORLD_READY ms=", Time.get_ticks_msec())
+	if fresh:
+		_new_adventure()
+	else:
+		_close_menu()
+	adventure_ready.emit()
+
+func _boot_step(message: String) -> void:
+	menu_status.text = message
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _build_world() -> void:
 	var sun = DirectionalLight3D.new()
 	add_child(sun)
 	daylight = sun
-	sun.shadow_enabled = true
+	sun.shadow_enabled = menu_shadows
 	sun.directional_shadow_max_distance = 45.0
 	sun.rotation_degrees = Vector3(-48,-35,0)
 	sun.light_color = Color(1.0,0.91,0.77)
@@ -196,6 +232,7 @@ func _ready():
 	cam.position = Vector3(0,5,8)
 	cam.look_at(hero.position)
 	var hud = CanvasLayer.new()
+	hud.hide()
 	add_child(hud)
 	var label = Label.new()
 	label.text = "ALPHAN WORLD | V1.0 PREMIUM\nHareket etmek için ekranda sürükle"
@@ -203,6 +240,7 @@ func _ready():
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
 	status = label
+	await _boot_step("Mahalle hazırlanıyor…")
 	_build_landmarks()
 	mother = _npc("Anne", Vector3(-2,0,-7), Color.PINK)
 	father = _npc("Baba", Vector3(2,0,-7), Color.NAVY_BLUE)
@@ -249,6 +287,7 @@ func _ready():
 	world_info.position = Vector2(24,110)
 	world_info.add_theme_font_size_override("font_size",22)
 	hud.add_child(world_info)
+	await _boot_step("Ev hazırlanıyor…")
 	_build_home()
 	_apply_home_surface_upgrade()
 	_build_my_life_room()
@@ -261,12 +300,14 @@ func _ready():
 	workshop_sign.position = Vector3(2, 1.5, -8)
 	workshop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(workshop_sign)
+	await _boot_step("Park hazırlanıyor…")
 	_build_park()
 	_build_signature_park()
 	_setup_park_ball()
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
+	await _boot_step("Okul hazırlanıyor…")
 	_build_school()
 	_spawn_living_neighborhood()
 	_spawn_ambient_traffic()
@@ -289,6 +330,9 @@ func _ready():
 	_setup_story(hud)
 	_setup_reward_sound()
 	_setup_adventure_music()
+	adventure_music.volume_db = menu_volume_db
+	if not menu_music:
+		adventure_music.stop()
 	_upgrade_hud(hud)
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
@@ -300,12 +344,12 @@ func _ready():
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_31 nodes=",get_child_count())
-	_show_menu()
+	hud.show()
 func _show_menu():
 	if is_instance_valid(menu_layer) and not menu_layer.is_queued_for_deletion():
 		return
 	menu_open = true
+	menu_buttons.clear()
 	axis = Vector2.ZERO
 	finger = -1
 	menu_layer = CanvasLayer.new()
@@ -354,8 +398,8 @@ func _show_menu():
 	bg.add_child(preview)
 	preview.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	var layout_preview := func():
-		preview.position = bg.size * Vector2(0.035,0.58)
-		preview.size = bg.size * Vector2(0.45499999999999996,0.4)
+		preview.position = bg.size * Vector2(0.035,0.52)
+		preview.size = bg.size * Vector2(0.455,0.46)
 	bg.resized.connect(layout_preview)
 	layout_preview.call_deferred()
 	preview.stretch = true
@@ -364,7 +408,8 @@ func _show_menu():
 	viewport.own_world_3d = true
 	viewport.size = Vector2i(640,280)
 	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
 	preview.add_child(viewport)
 	var stage := Node3D.new()
 	viewport.add_child(stage)
@@ -382,18 +427,7 @@ func _show_menu():
 	stage.add_child(fill)
 	fill.position = Vector3(-2,2,3)
 	fill.light_energy = 1.2
-	for item in [["res://Alphan_Animated.glb",Vector3(-0.35,0,0),1.0],["res://Bidik_V1.glb",Vector3(0.9,0,0.3),0.7]]:
-		if ResourceLoader.exists(item[0]):
-			var packed := load(item[0]) as PackedScene
-			if packed:
-				var model := packed.instantiate() as Node3D
-				if model:
-					stage.add_child(model)
-					model.position = item[1]
-					model.scale *= float(item[2])
-					var motion := model.create_tween().set_loops()
-					motion.tween_property(model,"rotation:y",0.15,2.5).set_trans(Tween.TRANS_SINE)
-					motion.tween_property(model,"rotation:y",-0.15,2.5).set_trans(Tween.TRANS_SINE)
+	_fill_menu_preview.call_deferred(stage)
 	var emblem := TextureRect.new()
 	var logo := Image.new()
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><circle cx="120" cy="120" r="108" fill="#142b42" stroke="#efc77d" stroke-width="5"/><circle cx="120" cy="120" r="92" fill="#315d70"/><circle cx="154" cy="76" r="24" fill="#f8d48b"/><path d="M30 153L89 67L123 118L150 91L210 153V184H30Z" fill="#91b6b2"/><path d="M30 164L90 112L132 164L174 129L210 164V190H30Z" fill="#244b50"/><path d="M83 180L120 87L157 180H139L120 130L101 180Z" fill="#fff0ca"/><path d="M108 158H132" stroke="#efc77d" stroke-width="8"/></svg>'
@@ -411,10 +445,10 @@ func _show_menu():
 	bg.resized.connect(layout_brand)
 	layout_brand.call_deferred()
 	brand.add_theme_constant_override("separation",8)
-	emblem.custom_minimum_size = Vector2(0,150)
+	emblem.custom_minimum_size = Vector2(0,105)
 	brand.add_child(emblem)
-	_signature_menu_label(brand,"A L P H A N",48,Color("#fff0ca"))
-	_signature_menu_label(brand,"W O R L D",46,Color("#fff0ca"))
+	_signature_menu_label(brand,"A L P H A N",42,Color("#fff0ca"))
+	_signature_menu_label(brand,"W O R L D",40,Color("#fff0ca"))
 	_signature_menu_label(brand,"A D V E N T U R E",22,Color("#efc77d"))
 	_signature_menu_label(brand,"Evinden başlayan büyük macera",21,Color.WHITE)
 	var column := VBoxContainer.new()
@@ -428,14 +462,15 @@ func _show_menu():
 	column.add_theme_constant_override("separation",12)
 	_signature_menu_label(column,"MACERAN SENİ BEKLİYOR",22,Color("#efc77d"))
 	_signature_menu_label(column,"Hoş geldin, Alphan!",34,Color.WHITE)
-	var has_save := FileAccess.file_exists("user://alphan_progress.cfg") or FileAccess.file_exists("user://alphan_progress.backup.cfg")
+	var has_save := _read_progress() != null
+	var has_files := _has_progress_files()
 	var resume := _signature_menu_button(column,"▶  Maceraya devam et",true)
 	resume.disabled = not has_save
-	resume.pressed.connect(_close_menu)
+	resume.pressed.connect(_enter_adventure.bind(false))
 	var fresh := _signature_menu_button(column,"+  Yeni macera",not has_save)
 	fresh.pressed.connect(func():
-		if not has_save:
-			_new_adventure()
+		if not has_files:
+			_enter_adventure(true)
 			return
 		var confirm := ConfirmationDialog.new()
 		_apply_dialog_theme(confirm)
@@ -446,16 +481,45 @@ func _show_menu():
 		add_child(confirm)
 		confirm.confirmed.connect(func(): 
 			confirm.queue_free()
-			_new_adventure()
+			_enter_adventure(true)
 		)
 		confirm.canceled.connect(confirm.queue_free)
 		confirm.popup_centered(Vector2i(580,240))
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 137",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0.2  •  SIGNATURE MENU",14,Color("#9aafc2"))
+	menu_status = Label.new()
+	menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_status.add_theme_font_size_override("font_size", 18)
+	column.add_child(menu_status)
 	bg.modulate.a = 0.0
 	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
+
+func _fill_menu_preview(stage: Node3D) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(stage) or world_loading:
+		return
+	for item in [["res://Alphan_Animated.glb",Vector3(-0.35,0,0),1.0],["res://Bidik_V1.glb",Vector3(0.9,0,0.3),0.7]]:
+		var path: String = item[0]
+		if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+			while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+				if not is_instance_valid(stage) or world_loading:
+					return
+			if not is_instance_valid(stage) or world_loading:
+				return
+			var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+			if packed:
+				var model := packed.instantiate() as Node3D
+				if model:
+					stage.add_child(model)
+					model.position = item[1]
+					model.scale *= float(item[2])
+					var motion := model.create_tween().set_loops()
+					motion.tween_property(model,"rotation:y",0.15,2.5).set_trans(Tween.TRANS_SINE)
+					motion.tween_property(model,"rotation:y",-0.15,2.5).set_trans(Tween.TRANS_SINE)
 
 func _signature_menu_label(parent: VBoxContainer, value: String, font_size: int, tint: Color) -> void:
 	var label := Label.new()
@@ -491,6 +555,7 @@ func _signature_menu_button(parent: VBoxContainer, value: String, primary: bool)
 		button.add_theme_color_override(state,Color("#172435") if primary else Color.WHITE)
 	button.add_theme_color_override("font_disabled_color",Color("#8292a3"))
 	parent.add_child(button)
+	menu_buttons.append(button)
 	return button
 
 func _signature_menu_click() -> void:
@@ -541,13 +606,20 @@ func _menu_settings():
 	dialog.add_child(settings)
 	var toggle := CheckButton.new()
 	toggle.text = "Dinamik gölgeler"
-	toggle.button_pressed = daylight.shadow_enabled
-	toggle.toggled.connect(func(enabled): daylight.shadow_enabled = enabled)
+	toggle.button_pressed = menu_shadows
+	toggle.toggled.connect(func(enabled):
+		menu_shadows = enabled
+		if is_instance_valid(daylight):
+			daylight.shadow_enabled = enabled
+	)
 	settings.add_child(toggle)
 	var music_toggle := CheckButton.new()
 	music_toggle.text = "Macera müziği"
-	music_toggle.button_pressed = adventure_music.playing
+	music_toggle.button_pressed = menu_music
 	music_toggle.toggled.connect(func(enabled):
+		menu_music = enabled
+		if not is_instance_valid(adventure_music):
+			return
 		if enabled:
 			adventure_music.play()
 		else:
@@ -561,9 +633,13 @@ func _menu_settings():
 	volume.min_value = 0
 	volume.max_value = 100
 	volume.step = 1
-	volume.value = db_to_linear(adventure_music.volume_db)*100.0
+	volume.value = db_to_linear(menu_volume_db)*100.0
 	volume.custom_minimum_size = Vector2(360,36)
-	volume.value_changed.connect(func(value): adventure_music.volume_db = linear_to_db(maxf(value/100.0,0.001)))
+	volume.value_changed.connect(func(value):
+		menu_volume_db = linear_to_db(maxf(value/100.0,0.001))
+		if is_instance_valid(adventure_music):
+			adventure_music.volume_db = menu_volume_db
+	)
 	settings.add_child(volume)
 	add_child(dialog)
 	dialog.confirmed.connect(dialog.queue_free)
@@ -897,9 +973,9 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	feedback.popup_centered(Vector2i(620, 260))
 func _save_progress():
 	_refresh_story_quests()
-	var cfg = ConfigFile.new()
-	if cfg.load("user://alphan_progress.cfg") != OK:
-		cfg.load("user://alphan_progress.backup.cfg")
+	var cfg := _read_progress()
+	if cfg == null:
+		cfg = ConfigFile.new()
 	cfg.set_value("memory","first_word",memory_bird_found)
 	cfg.set_value("memory","sky_quest",sky_quest_done)
 	cfg.set_value("social","met",social_met)
@@ -925,12 +1001,22 @@ func _save_progress():
 	cfg.set_value("world","clock",world_clock)
 	cfg.set_value("meta","schema",2)
 	_write_safe_progress(cfg)
+func _has_progress_files() -> bool:
+	for path in SAVE_PATHS:
+		if FileAccess.file_exists(path):
+			return true
+	return false
+
+func _read_progress() -> ConfigFile:
+	for path in SAVE_PATHS:
+		var cfg := ConfigFile.new()
+		if FileAccess.file_exists(path) and cfg.load(path) == OK and cfg.has_section_key("progress","lesson"):
+			return cfg
+	return null
+
 func _load_progress():
-	var cfg = ConfigFile.new()
-	var result := cfg.load("user://alphan_progress.cfg")
-	if result != OK:
-		result = cfg.load("user://alphan_progress.backup.cfg")
-	if result == OK:
+	var cfg := _read_progress()
+	if cfg != null:
 		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
 		sky_quest_done = bool(cfg.get_value("memory","sky_quest",false))
 		var saved_met = cfg.get_value("social","met",[])
@@ -1183,7 +1269,8 @@ func _unhandled_input(event):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if menu_open:
-			_close_menu()
+			if world_ready and not world_loading:
+				_close_menu()
 		else:
 			_save_progress()
 			_show_menu()
@@ -3266,7 +3353,7 @@ func _write_safe_progress(cfg: ConfigFile) -> void:
 		push_warning("Progress verification failed")
 		return
 	var previous := ConfigFile.new()
-	if previous.load(PRIMARY) == OK:
+	if previous.load(PRIMARY) == OK and previous.has_section_key("progress","lesson"):
 		if previous.save(BACKUP) != OK:
 			push_warning("Progress backup failed")
 			return
