@@ -304,6 +304,7 @@ func _build_world() -> void:
 	_build_park()
 	_build_signature_park()
 	_setup_park_ball()
+	_setup_park_rides()
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
@@ -349,6 +350,7 @@ func _show_menu():
 	if is_instance_valid(menu_layer) and not menu_layer.is_queued_for_deletion():
 		return
 	menu_open = true
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	menu_buttons.clear()
 	axis = Vector2.ZERO
 	finger = -1
@@ -368,8 +370,16 @@ func _show_menu():
 		var h := art.size.y
 		for i in range(32):
 			var t := float(i)/32.0
-			art.draw_rect(Rect2(0,h*t,w,h/32.0+1),Color("#152c49").lerp(Color("#547e88"),t))
-		art.draw_circle(Vector2(w*0.23,h*0.29),h*0.13,Color("#efc77d"))
+			art.draw_rect(Rect2(0,h*t,w,h/32.0+1),Color("#0b1c33").lerp(Color("#4b7987"),t))
+		# Keep sunset light beside the landscape, clear of the title.
+		var sunset := Vector2(w*0.437,h*0.437)
+		for i in range(6):
+			art.draw_circle(sunset,h*(0.080-float(i)*0.005),Color(0.99,0.72,0.39,0.038))
+		art.draw_circle(sunset,h*0.045,Color("#e0ab6f"))
+		for i in range(32):
+			var x := w*(0.025 + fposmod(float(i)*0.0713,0.472))
+			var y := h*(0.030 + fposmod(float(i)*0.0929,0.37))
+			art.draw_circle(Vector2(x,y),1.0+float(i%3)*0.26,Color(0.83,0.91,1.0,0.19+float(i%4)*0.065))
 		for i in range(3):
 			var y := h*(0.55+float(i)*0.13)
 			var points := PackedVector2Array([Vector2(0,h),Vector2(0,y),Vector2(w*0.12,y-h*0.20),Vector2(w*0.28,y-h*0.04),Vector2(w*0.43,y-h*0.22),Vector2(w*0.61,y),Vector2(w,h),Vector2(0,h)])
@@ -390,7 +400,9 @@ func _show_menu():
 			var x := w*float(i)*0.043
 			var y := h*(0.89+0.035*sin(float(i)*1.8))
 			art.draw_line(Vector2(x,y),Vector2(x+w*0.035,y),Color(0.75,0.85,0.83,0.3),2)
-		art.draw_rect(Rect2(w*0.51,0,w*0.49,h),Color("#101e32"))
+		for i in range(24):
+			var t := float(i)/24.0
+			art.draw_rect(Rect2(w*0.51,h*t,w*0.49,h/24.0+1),Color("#122740").lerp(Color("#0c1728"),t))
 		art.draw_line(Vector2(w*0.51,0),Vector2(w*0.51,h),Color("#b38c50"),2)
 	)
 	art.resized.connect(art.queue_redraw)
@@ -441,22 +453,21 @@ func _show_menu():
 	brand.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	var layout_brand := func():
 		brand.position = bg.size * Vector2(0.045,0.045)
-		brand.size = bg.size * Vector2(0.435,0.5249999999999999)
+		brand.size = bg.size * Vector2(0.435,0.525)
 	bg.resized.connect(layout_brand)
 	layout_brand.call_deferred()
 	brand.add_theme_constant_override("separation",8)
 	emblem.custom_minimum_size = Vector2(0,105)
 	brand.add_child(emblem)
-	_signature_menu_label(brand,"A L P H A N",42,Color("#fff0ca"))
-	_signature_menu_label(brand,"W O R L D",40,Color("#fff0ca"))
-	_signature_menu_label(brand,"A D V E N T U R E",22,Color("#efc77d"))
+	_signature_menu_label(brand,"ALPHAN WORLD",49,Color("#fff0ca"))
+	_signature_menu_label(brand,"A D V E N T U R E",23,Color("#efc77d"))
 	_signature_menu_label(brand,"Evinden başlayan büyük macera",21,Color.WHITE)
 	var column := VBoxContainer.new()
 	bg.add_child(column)
 	column.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	var layout_column := func():
 		column.position = bg.size * Vector2(0.56,0.13)
-		column.size = bg.size * Vector2(0.3899999999999999,0.82)
+		column.size = bg.size * Vector2(0.39,0.82)
 	bg.resized.connect(layout_column)
 	layout_column.call_deferred()
 	column.add_theme_constant_override("separation",12)
@@ -488,7 +499,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0.2  •  SIGNATURE MENU",14,Color("#9aafc2"))
+	_signature_menu_label(column,"SÜRÜM " + str(ProjectSettings.get_setting("application/config/version")),14,Color("#9aafc2"))
 	menu_status = Label.new()
 	menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_status.add_theme_font_size_override("font_size", 18)
@@ -595,6 +606,7 @@ func _close_menu():
 	axis = Vector2.ZERO
 	finger = -1
 	menu_open = false
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	menu_layer.queue_free()
 func _menu_settings():
 	var dialog := AcceptDialog.new()
@@ -833,6 +845,8 @@ func _jump():
 		hero.velocity.y = 7
 func _talk():
 	if _gameplay_blocked():
+		return
+	if world_index == 0 and not driving and _park_ride_interact():
 		return
 	if world_index == 0 and not driving and is_instance_valid(park_ball) and hero.global_position.distance_to(park_ball.global_position) < 2.1:
 		var direction := -hero.global_transform.basis.z
@@ -4027,6 +4041,8 @@ func _close_memory_game() -> void:
 
 
 func _gameplay_blocked() -> bool:
+	if park_ride_active:
+		return true
 	if is_instance_valid(park_activity):
 		return true
 	if menu_open:
@@ -4256,3 +4272,45 @@ func _update_park_ball(delta: float) -> void:
 		park_ball.position = Vector3(12,0.65,11)
 		park_ball.linear_velocity = Vector3.ZERO
 		park_ball.angular_velocity = Vector3.ZERO
+
+var park_ride_active: bool = false
+
+func _setup_park_rides() -> void:
+	for item in [[Vector3(9,3.5,15),"Kaydırak"],[Vector3(15.5,3.5,15),"Salıncak"]]:
+		var sign := Label3D.new()
+		sign.text = str(item[1])
+		sign.font_size = 36
+		sign.pixel_size = 0.009
+		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(sign)
+		sign.position = item[0]
+
+func _park_ride_interact() -> bool:
+	if park_ride_active:
+		return true
+	var slide := hero.position.distance_to(Vector3(9,0,15)) < 2.4
+	var swing := hero.position.distance_to(Vector3(15.5,0,15)) < 2.4
+	if not slide and not swing:
+		return false
+	park_ride_active = true
+	_reset_gameplay_input()
+	hero.velocity = Vector3.ZERO
+	var ride := create_tween()
+	ride.set_trans(Tween.TRANS_SINE)
+	if slide:
+		status.text = "Kaydırak zamanı!"
+		ride.tween_property(hero,"position",Vector3(9,2.8,15),0.65)
+		ride.tween_property(hero,"position",Vector3(9,0.35,19),1.1)
+	else:
+		status.text = "Salıncak zamanı!"
+		ride.tween_property(hero,"position",Vector3(14.7,0.85,15),0.4)
+		for i in range(3):
+			ride.tween_property(hero,"position",Vector3(14.7,1.45,16.1),0.55)
+			ride.tween_property(hero,"position",Vector3(14.7,1.45,13.9),0.55)
+		ride.tween_property(hero,"position",Vector3(14.7,0.2,12.8),0.5)
+	ride.finished.connect(func():
+		park_ride_active = false
+		status.text = "Parkta eğlence tamamlandı!"
+		_play_reward_sound()
+	)
+	return true
