@@ -15,8 +15,16 @@ find_button() {
   local word="$1" evidence="$2" budget="$3" row="" begin=$SECONDS
   while ((SECONDS - begin < budget)); do
     adb exec-out screencap -p > "$evidence.png"
-    tesseract "$evidence.png" "$evidence" --psm 11 tsv 2>/dev/null
-    row="$(awk -F '\t' -v target="$word" 'tolower($12)==tolower(target) { print int($7+$9/2),int($8+$10/2); exit }' "$evidence.tsv")"
+    python3 - "$evidence" <<'PYIMG'
+import sys
+from PIL import Image, ImageOps
+name = sys.argv[1]
+image = Image.open(name + ".png")
+image = ImageOps.autocontrast(ImageOps.grayscale(image))
+image.resize((image.width * 2, image.height * 2)).save(name + "-ocr.png")
+PYIMG
+    tesseract "$evidence-ocr.png" "$evidence" --psm 11 tsv 2>/dev/null
+    row="$(awk -F '\t' -v target="$word" 'tolower($12)==tolower(target) { print int(($7+$9/2)/2),int(($8+$10/2)/2); exit }' "$evidence.tsv")"
     if [[ -n "$row" ]]; then printf '%s\n' "$row"; return; fi
     sleep 3
   done
@@ -24,10 +32,15 @@ find_button() {
   return 1
 }
 save=files/alphan_progress.cfg
+backup=files/alphan_progress.cfg.bak
+screen=720x1280
+[[ "$mode" == upgrade ]] && screen=720x1600
+adb shell wm size "$screen"
+adb shell wm density 240
 if [[ "$mode" == upgrade ]]; then
   adb install before.apk | tee install-before.log
   grep -Fx Success install-before.log
-  check_version 100
+  check_version 101
   app_file mkdir -p files
   cat > fixture.cfg <<'SAVE'
 [progress]
@@ -46,39 +59,31 @@ built=1
 materials=7
 
 [pet]
-bond=35
+bond=12
 SAVE
-  adb shell -T "run-as $pkg sh -c 'cat > $save'" < fixture.cfg
-  adb install -r after.apk | tee install-123.log
-  app_file cat "$save" > carried.cfg
+  adb shell -T "run-as $pkg sh -c 'cat > $backup'" < fixture.cfg
+  adb install -r after.apk | tee install-138.log
+  app_file cat "$backup" > carried.cfg
   cmp fixture.cfg carried.cfg
   echo FIXTURE_RETAINED_IN_UPGRADE
 else
-  adb install after.apk | tee install-123.log
+  adb install after.apk | tee install-138.log
 fi
-grep -Fx Success install-123.log
-check_version 101
+grep -Fx Success install-138.log
+check_version 102
 component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
 [[ "$component" == "$pkg/"* ]]
 started=$SECONDS
 adb shell am start -W -n "$component" | tee launch.log
 grep -Fx 'Status: ok' launch.log
-# Validate the visible title before tapping the known centered menu geometry.
-find_button ADVENTURE menu 150 > title-position.txt
+word=Yeni
+[[ "$mode" == upgrade ]] && word=devam
+find_button "$word" menu 150 > title-position.txt
+grep -Eiq 'Ayarlar|Alphan' menu.tsv
 echo "MENU_VISIBLE_SECONDS=$((SECONDS-started))"
-dims="$(python3 - <<'PYPNG'
-import struct
-with open("menu.png", "rb") as image:
-    image.seek(16)
-    print(*struct.unpack(">II", image.read(8)))
-PYPNG
-)"
-read -r width height <<<"$dims"
-[[ "$width" == 640 && "$height" == 320 ]]
-y=161
-[[ "$mode" == upgrade ]] && y=197
+read -r tap_x tap_y < title-position.txt
 tapped=$SECONDS
-adb shell input tap 320 "$y"
+adb shell input tap "$tap_x" "$tap_y"
 deadline=$((SECONDS+150))
 while (( SECONDS < deadline )); do
   adb logcat -d -s godot:I > startup-game.txt
@@ -91,12 +96,15 @@ sleep 3
 adb exec-out screencap -p > neighborhood.png
 adb shell input keyevent KEYCODE_ESCAPE
 sleep 3
-adb exec-out screencap -p > return-menu.png
+find_button Yeni return-menu 45 > return-position.txt
 app_file cat "$save" > save-after-menu.txt
 if [[ "$mode" == upgrade ]]; then
-  for line in lesson=2 xp=137 attempts=4 correct=3 review=1 grade=5 built=1 materials=7 bond=35; do grep -Fx "$line" save-after-menu.txt; done
+  for line in lesson=2 xp=137 attempts=4 correct=3 review=1 grade=5 built=1 materials=7 bond=12; do grep -Fx "$line" save-after-menu.txt; done
   if cmp -s fixture.cfg save-after-menu.txt; then echo "File unchanged: game rewrite unproven" >&2; exit 1; fi
+  app_file cat "$backup" > legacy-after.txt
+  cmp fixture.cfg legacy-after.txt
   echo GAME_REOPENED_AND_REWROTE_FIXTURE
 else
   grep -Fx 'lesson=0' save-after-menu.txt
+  echo FRESH_SAVE_CREATED
 fi
