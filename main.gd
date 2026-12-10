@@ -360,6 +360,7 @@ func _show_menu():
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
+	viewport.size = Vector2i(640,280)
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	preview.add_child(viewport)
@@ -367,9 +368,10 @@ func _show_menu():
 	viewport.add_child(stage)
 	var camera := Camera3D.new()
 	stage.add_child(camera)
-	camera.position = Vector3(0,1.4,4.5)
+	camera.position = Vector3(0,1.4,5.5)
 	camera.look_at(Vector3(0,0.85,0))
 	camera.current = true
+	camera.fov = 42.0
 	var light := DirectionalLight3D.new()
 	stage.add_child(light)
 	light.rotation_degrees = Vector3(-35,-30,0)
@@ -449,9 +451,9 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 133",14,Color("#9aafc2"))
-	column.modulate.a = 0.0
-	create_tween().tween_property(column,"modulate:a",1.0,0.45)
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 134",14,Color("#9aafc2"))
+	bg.modulate.a = 0.0
+	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
 
 func _signature_menu_label(parent: VBoxContainer, value: String, font_size: int, tint: Color) -> void:
 	var label := Label.new()
@@ -482,11 +484,30 @@ func _signature_menu_button(parent: VBoxContainer, value: String, primary: bool)
 			style.bg_color = Color.TRANSPARENT
 			style.set_border_width_all(2)
 		button.add_theme_stylebox_override(state,style)
+	button.pressed.connect(_signature_menu_click)
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		button.add_theme_color_override(state,Color("#172435") if primary else Color.WHITE)
 	button.add_theme_color_override("font_disabled_color",Color("#8292a3"))
 	parent.add_child(button)
 	return button
+
+func _signature_menu_click() -> void:
+	var audio := AudioStreamPlayer.new()
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var samples := PackedByteArray()
+	samples.resize(1764*2)
+	for i in range(1764):
+		var t := float(i)/22050.0
+		var sample := int(sin(TAU*660.0*t)*exp(-t*65.0)*4500.0)
+		samples.encode_s16(i*2,sample)
+	wave.data = samples
+	audio.stream = wave
+	audio.volume_db = -10
+	add_child(audio)
+	audio.finished.connect(audio.queue_free)
+	audio.play()
 
 func _new_adventure():
 	lesson_index = 0
@@ -509,17 +530,19 @@ func _close_menu():
 	menu_open = false
 	menu_layer.queue_free()
 func _menu_settings():
-	var dialog = AcceptDialog.new()
+	var dialog := AcceptDialog.new()
 	_apply_dialog_theme(dialog)
-	dialog.title = "Oyun ayarları"
-	var toggle = CheckButton.new()
+	dialog.title = "Macera ayarları"
+	dialog.ok_button_text = "Tamam"
+	var settings := VBoxContainer.new()
+	settings.add_theme_constant_override("separation",18)
+	dialog.add_child(settings)
+	var toggle := CheckButton.new()
 	toggle.text = "Dinamik gölgeler"
 	toggle.button_pressed = daylight.shadow_enabled
 	toggle.toggled.connect(func(enabled): daylight.shadow_enabled = enabled)
-	var settings = VBoxContainer.new()
-	dialog.add_child(settings)
 	settings.add_child(toggle)
-	var music_toggle = CheckButton.new()
+	var music_toggle := CheckButton.new()
 	music_toggle.text = "Macera müziği"
 	music_toggle.button_pressed = adventure_music.playing
 	music_toggle.toggled.connect(func(enabled):
@@ -529,10 +552,22 @@ func _menu_settings():
 			adventure_music.stop()
 	)
 	settings.add_child(music_toggle)
+	var volume_label := Label.new()
+	volume_label.text = "Müzik seviyesi"
+	settings.add_child(volume_label)
+	var volume := HSlider.new()
+	volume.min_value = 0
+	volume.max_value = 100
+	volume.step = 1
+	volume.value = db_to_linear(adventure_music.volume_db)*100.0
+	volume.custom_minimum_size = Vector2(360,36)
+	volume.value_changed.connect(func(value): adventure_music.volume_db = linear_to_db(maxf(value/100.0,0.001)))
+	settings.add_child(volume)
 	add_child(dialog)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(540,280))
+	dialog.popup_centered(Vector2i(560,360))
+
 func _setup_adventure_hud(hud: CanvasLayer):
 	var back = Button.new()
 	back.text = "Ana Menü"
