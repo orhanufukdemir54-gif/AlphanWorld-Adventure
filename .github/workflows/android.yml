@@ -63,13 +63,23 @@ jobs:
           godot --headless --editor --import --quit 2>&1 | tee import.log
           godot --headless --quit-after 120 2>&1 | tee smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error' import.log smoke.log; then exit 1; fi
+      - name: Menu and neighborhood regression
+        run: |
+          set -o pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 90 godot --headless --script res://tests/boot_regression.gd 2>&1 | tee boot-test.log
+          grep -Fx ADVENTURE_BOOT_REGRESSION_OK boot-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error' boot-test.log; then exit 1; fi
       - name: Export APK
         run: |
           mkdir -p build
           set -o pipefail
           godot --headless --verbose --export-debug Android "$PWD/build/AlphanAdventure.apk" 2>&1 | tee export.log
           test -s build/AlphanAdventure.apk
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk | tee signing.log
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 15a9769d96eccd444713ef2782142a237ed76bea9aaf444561738b09f939c6d0' signing.log
+          "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging build/AlphanAdventure.apk > package-info.log
+          grep -E "^package: name='com.alphanworld.adventure' versionCode='102'" package-info.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,6 +87,9 @@ jobs:
           path: |
             import.log
             smoke.log
+            boot-test.log
+            signing.log
+            package-info.log
             export.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
