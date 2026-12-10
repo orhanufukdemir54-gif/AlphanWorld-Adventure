@@ -328,6 +328,22 @@ func _show_menu():
 			var y := h*(0.55+float(i)*0.13)
 			var points := PackedVector2Array([Vector2(0,h),Vector2(0,y),Vector2(w*0.12,y-h*0.20),Vector2(w*0.28,y-h*0.04),Vector2(w*0.43,y-h*0.22),Vector2(w*0.61,y),Vector2(w,h),Vector2(0,h)])
 			art.draw_colored_polygon(points,[Color("#526e7c"),Color("#365866"),Color("#203f4c")][i])
+		# Layered riverside town silhouette, behind the title and character preview.
+		var river := PackedVector2Array([Vector2(0,h*0.83),Vector2(w*0.51,h*0.72),Vector2(w*0.51,h),Vector2(0,h)])
+		art.draw_colored_polygon(river,Color("#315f70"))
+		for i in range(8):
+			var x := w*(0.025+float(i)*0.06)
+			var y := h*(0.72+0.025*sin(float(i)*2.0))
+			var bw := w*0.048
+			var bh := h*0.09
+			art.draw_rect(Rect2(x,y-bh,bw,bh),Color("#d9c6a4"))
+			art.draw_colored_polygon(PackedVector2Array([Vector2(x-bw*0.12,y-bh),Vector2(x+bw*0.5,y-bh-h*0.045),Vector2(x+bw*1.12,y-bh)]),Color("#794c46"))
+			for j in range(2):
+				art.draw_rect(Rect2(x+bw*(0.18+float(j)*0.45),y-bh*0.72,bw*0.19,bh*0.35),Color("#334956"))
+		for i in range(12):
+			var x := w*float(i)*0.043
+			var y := h*(0.89+0.035*sin(float(i)*1.8))
+			art.draw_line(Vector2(x,y),Vector2(x+w*0.035,y),Color(0.75,0.85,0.83,0.3),2)
 		art.draw_rect(Rect2(w*0.51,0,w*0.49,h),Color("#101e32"))
 		art.draw_line(Vector2(w*0.51,0),Vector2(w*0.51,h),Color("#b38c50"),2)
 	)
@@ -405,7 +421,7 @@ func _show_menu():
 		column.size = bg.size * Vector2(0.3899999999999999,0.82)
 	bg.resized.connect(layout_column)
 	layout_column.call_deferred()
-	column.add_theme_constant_override("separation",14)
+	column.add_theme_constant_override("separation",12)
 	_signature_menu_label(column,"MACERAN SENİ BEKLİYOR",22,Color("#efc77d"))
 	_signature_menu_label(column,"Hoş geldin, Alphan!",34,Color.WHITE)
 	var has_save := FileAccess.file_exists("user://alphan_progress.cfg") or FileAccess.file_exists("user://alphan_progress.backup.cfg")
@@ -433,7 +449,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 132",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 133",14,Color("#9aafc2"))
 	column.modulate.a = 0.0
 	create_tween().tween_property(column,"modulate:a",1.0,0.45)
 
