@@ -262,6 +262,7 @@ func _ready():
 	workshop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(workshop_sign)
 	_build_park()
+	_build_signature_park()
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
@@ -451,7 +452,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 134",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 135",14,Color("#9aafc2"))
 	bg.modulate.a = 0.0
 	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
 
@@ -1220,7 +1221,7 @@ func _physics_process(delta):
 	if is_instance_valid(profile_label):
 		profile_label.text = "Alphan  •  Sv. %d  |  %d XP" % [1+int(adventure_xp/100.0),adventure_xp]
 	movement = movement.rotated(-camera_yaw)
-	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*25)
+	hero.velocity.x = move_toward(hero.velocity.x,movement.x*speed,delta*(30.0 if movement.length()>0.1 else 40.0))
 	hero.velocity.z = move_toward(hero.velocity.z,movement.y*speed,delta*25)
 	if is_instance_valid(stick_knob):
 		stick_knob.position = Vector2(48,48)+axis*45
@@ -1321,7 +1322,7 @@ func _physics_process(delta):
 	if not camera_focus_ready or camera_focus.distance_to(focus) > 12.0:
 		camera_focus = focus
 		camera_focus_ready = true
-	camera_focus = camera_focus.lerp(focus, 1.0-exp(-delta*9.0))
+	camera_focus = camera_focus.lerp(focus, 1.0-exp(-delta*11.0))
 	var wanted = camera_focus + Vector3(0,2.6,camera_distance).rotated(Vector3.UP,camera_yaw)
 	var ray = PhysicsRayQueryParameters3D.create(camera_focus,wanted)
 	ray.exclude = [hero.get_rid()]
@@ -3998,3 +3999,34 @@ func _open_city_atlas() -> void:
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(740,540))
+
+func _build_signature_park() -> void:
+	# Decorative equipment stays outside the existing central play route.
+	var red := Color("#c95c48")
+	var blue := Color("#387d9d")
+	var wood := Color("#b58a58")
+	for x in [8.0,10.0]:
+		for z in [14.0,16.0]:
+			_room_prop(Vector3(x,1.35,z),Vector3(0.13,2.7,0.13),blue)
+	_room_prop(Vector3(9,2.65,15),Vector3(2.2,0.15,2.2),wood)
+	var slide := _room_prop(Vector3(9,1.3,17.5),Vector3(0.85,0.12,3.2),red)
+	slide.rotation.x = -0.65
+	for x in [8.0,10.0]:
+		_room_prop(Vector3(x,2.95,15),Vector3(0.12,0.6,0.12),blue)
+	for i in range(6):
+		_room_prop(Vector3(9,0.35+float(i)*0.4,13.85),Vector3(1.1,0.10,0.20),wood)
+	for x in [14.0,17.0]:
+		for z in [14.0,16.0]:
+			var leg := _room_prop(Vector3(x,1.35,z),Vector3(0.14,2.9,0.14),blue)
+			leg.rotation.x = 0.23 if z==14.0 else -0.23
+	_room_prop(Vector3(15.5,2.7,15),Vector3(3.3,0.15,0.15),blue)
+	for x in [14.7,16.3]:
+		for dx in [-0.30,0.30]:
+			_room_prop(Vector3(x+dx,1.65,15),Vector3(0.035,1.95,0.035),Color("#606b73"))
+		_room_prop(Vector3(x,0.65,15),Vector3(0.75,0.12,0.40),wood)
+	for x in [8.0,16.0]:
+		for i in range(4):
+			_room_prop(Vector3(x,0.85+float(i)*0.12,12.35),Vector3(1.9,0.09,0.10),wood)
+	for i in range(12):
+		var x := 7.0+float(i)*0.85
+		_room_prop(Vector3(x,0.22,18),Vector3(0.72,0.4,0.32),Color("#a49c85"))
