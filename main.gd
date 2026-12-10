@@ -334,10 +334,12 @@ func _show_menu():
 	art.resized.connect(art.queue_redraw)
 	var preview := SubViewportContainer.new()
 	bg.add_child(preview)
-	preview.set_anchor(SIDE_LEFT,0.035)
-	preview.set_anchor(SIDE_RIGHT,0.49)
-	preview.set_anchor(SIDE_TOP,0.58)
-	preview.set_anchor(SIDE_BOTTOM,0.98)
+	preview.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	var layout_preview := func():
+		preview.position = bg.size * Vector2(0.035,0.58)
+		preview.size = bg.size * Vector2(0.45499999999999996,0.4)
+	bg.resized.connect(layout_preview)
+	layout_preview.call_deferred()
 	preview.stretch = true
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var viewport := SubViewport.new()
@@ -382,9 +384,12 @@ func _show_menu():
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var brand := VBoxContainer.new()
 	bg.add_child(brand)
-	brand.set_anchor(SIDE_LEFT,0.045)
-	brand.set_anchor(SIDE_RIGHT,0.48)
-	brand.set_anchor(SIDE_TOP,0.045)
+	brand.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	var layout_brand := func():
+		brand.position = bg.size * Vector2(0.045,0.045)
+		brand.size = bg.size * Vector2(0.435,0.5249999999999999)
+	bg.resized.connect(layout_brand)
+	layout_brand.call_deferred()
 	brand.add_theme_constant_override("separation",8)
 	emblem.custom_minimum_size = Vector2(0,150)
 	brand.add_child(emblem)
@@ -394,9 +399,12 @@ func _show_menu():
 	_signature_menu_label(brand,"Evinden başlayan büyük macera",21,Color.WHITE)
 	var column := VBoxContainer.new()
 	bg.add_child(column)
-	column.set_anchor(SIDE_LEFT,0.56)
-	column.set_anchor(SIDE_RIGHT,0.95)
-	column.set_anchor(SIDE_TOP,0.13)
+	column.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	var layout_column := func():
+		column.position = bg.size * Vector2(0.56,0.13)
+		column.size = bg.size * Vector2(0.3899999999999999,0.82)
+	bg.resized.connect(layout_column)
+	layout_column.call_deferred()
 	column.add_theme_constant_override("separation",14)
 	_signature_menu_label(column,"MACERAN SENİ BEKLİYOR",22,Color("#efc77d"))
 	_signature_menu_label(column,"Hoş geldin, Alphan!",34,Color.WHITE)
@@ -404,7 +412,7 @@ func _show_menu():
 	var resume := _signature_menu_button(column,"▶  Maceraya devam et",true)
 	resume.disabled = not has_save
 	resume.pressed.connect(_close_menu)
-	var fresh := _signature_menu_button(column,"＋  Yeni macera",not has_save)
+	var fresh := _signature_menu_button(column,"+  Yeni macera",not has_save)
 	fresh.pressed.connect(func():
 		if not has_save:
 			_new_adventure()
@@ -423,9 +431,9 @@ func _show_menu():
 		confirm.canceled.connect(confirm.queue_free)
 		confirm.popup_centered(Vector2i(580,240))
 	)
-	_signature_menu_button(column,"⚙  Ayarlar",false).pressed.connect(_menu_settings)
+	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 131",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 132",14,Color("#9aafc2"))
 	column.modulate.a = 0.0
 	create_tween().tween_property(column,"modulate:a",1.0,0.45)
 
