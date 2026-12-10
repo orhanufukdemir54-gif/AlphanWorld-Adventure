@@ -452,7 +452,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 135",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 136",14,Color("#9aafc2"))
 	bg.modulate.a = 0.0
 	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
 
@@ -756,6 +756,9 @@ func _jump():
 		hero.velocity.y = 7
 func _talk():
 	if _gameplay_blocked():
+		return
+	if world_index == 0 and not driving and hero.position.distance_to(Vector3(12,0,9)) < 5.0:
+		_open_park_activity()
 		return
 	if world_index == 0 and not driving and _talk_social_neighbor():
 		return
@@ -3930,6 +3933,8 @@ func _close_memory_game() -> void:
 
 
 func _gameplay_blocked() -> bool:
+	if is_instance_valid(park_activity):
+		return true
 	if menu_open:
 		return true
 	for child in get_children():
@@ -4030,3 +4035,72 @@ func _build_signature_park() -> void:
 	for i in range(12):
 		var x := 7.0+float(i)*0.85
 		_room_prop(Vector3(x,0.22,18),Vector3(0.72,0.4,0.32),Color("#a49c85"))
+
+var park_activity: AcceptDialog
+var park_score: int = 0
+var park_round: int = 0
+var park_target: int = 0
+var park_prompt: Label
+var park_buttons: Array[Button] = []
+
+func _open_park_activity() -> void:
+	if is_instance_valid(park_activity):
+		return
+	_reset_gameplay_input()
+	park_score = 0
+	park_round = 0
+	park_activity = AcceptDialog.new()
+	_apply_dialog_theme(park_activity)
+	park_activity.title = "Keşif Parkı • Renkli top oyunu"
+	park_activity.ok_button_text = "Parka dön"
+	var panel := VBoxContainer.new()
+	panel.add_theme_constant_override("separation",16)
+	park_activity.add_child(panel)
+	park_prompt = Label.new()
+	park_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	park_prompt.add_theme_font_size_override("font_size",26)
+	panel.add_child(park_prompt)
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation",12)
+	panel.add_child(choices)
+	park_buttons.clear()
+	var names := ["Kırmızı","Mavi","Yeşil"]
+	var colors := [Color("#a83f42"),Color("#245d9e"),Color("#337344")]
+	for i in range(3):
+		var choice := Button.new()
+		choice.text = names[i]
+		choice.custom_minimum_size = Vector2(170,90)
+		_apply_premium_button(choice,colors[i])
+		choices.add_child(choice)
+		choice.pressed.connect(_park_choose.bind(i))
+		park_buttons.append(choice)
+	add_child(park_activity)
+	park_activity.confirmed.connect(_close_park_activity)
+	park_activity.canceled.connect(_close_park_activity)
+	_park_next()
+	park_activity.popup_centered(Vector2i(620,310))
+
+func _park_next() -> void:
+	park_target = randi_range(0,2)
+	park_prompt.text = "%d/5 • %s topu seç!  |  Puan: %d" % [park_round+1,["Kırmızı","Mavi","Yeşil"][park_target],park_score]
+
+func _park_choose(choice: int) -> void:
+	if park_round >= 5:
+		return
+	if choice == park_target:
+		park_score += 1
+		_play_reward_sound()
+	park_round += 1
+	if park_round < 5:
+		_park_next()
+		return
+	park_prompt.text = "Oyun tamamlandı! %d/5 doğru" % park_score
+	for choice_button in park_buttons:
+		choice_button.disabled = true
+
+func _close_park_activity() -> void:
+	if is_instance_valid(park_activity):
+		park_activity.queue_free()
+	park_activity = null
+	park_buttons.clear()
+	_reset_gameplay_input()
