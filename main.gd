@@ -332,6 +332,46 @@ func _show_menu():
 		art.draw_line(Vector2(w*0.51,0),Vector2(w*0.51,h),Color("#b38c50"),2)
 	)
 	art.resized.connect(art.queue_redraw)
+	var preview := SubViewportContainer.new()
+	bg.add_child(preview)
+	preview.set_anchor(SIDE_LEFT,0.035)
+	preview.set_anchor(SIDE_RIGHT,0.49)
+	preview.set_anchor(SIDE_TOP,0.58)
+	preview.set_anchor(SIDE_BOTTOM,0.98)
+	preview.stretch = true
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	preview.add_child(viewport)
+	var stage := Node3D.new()
+	viewport.add_child(stage)
+	var camera := Camera3D.new()
+	stage.add_child(camera)
+	camera.position = Vector3(0,1.4,4.5)
+	camera.look_at(Vector3(0,0.85,0))
+	camera.current = true
+	var light := DirectionalLight3D.new()
+	stage.add_child(light)
+	light.rotation_degrees = Vector3(-35,-30,0)
+	light.light_energy = 1.5
+	var fill := OmniLight3D.new()
+	stage.add_child(fill)
+	fill.position = Vector3(-2,2,3)
+	fill.light_energy = 1.2
+	for item in [["res://Alphan_Animated.glb",Vector3(-0.35,0,0),1.0],["res://Bidik_V1.glb",Vector3(0.9,0,0.3),0.7]]:
+		if ResourceLoader.exists(item[0]):
+			var packed := load(item[0]) as PackedScene
+			if packed:
+				var model := packed.instantiate() as Node3D
+				if model:
+					stage.add_child(model)
+					model.position = item[1]
+					model.scale *= float(item[2])
+					var motion := model.create_tween().set_loops()
+					motion.tween_property(model,"rotation:y",0.15,2.5).set_trans(Tween.TRANS_SINE)
+					motion.tween_property(model,"rotation:y",-0.15,2.5).set_trans(Tween.TRANS_SINE)
 	var emblem := TextureRect.new()
 	var logo := Image.new()
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><circle cx="120" cy="120" r="108" fill="#142b42" stroke="#efc77d" stroke-width="5"/><circle cx="120" cy="120" r="92" fill="#315d70"/><circle cx="154" cy="76" r="24" fill="#f8d48b"/><path d="M30 153L89 67L123 118L150 91L210 153V184H30Z" fill="#91b6b2"/><path d="M30 164L90 112L132 164L174 129L210 164V190H30Z" fill="#244b50"/><path d="M83 180L120 87L157 180H139L120 130L101 180Z" fill="#fff0ca"/><path d="M108 158H132" stroke="#efc77d" stroke-width="8"/></svg>'
@@ -385,7 +425,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"⚙  Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 130",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 131",14,Color("#9aafc2"))
 	column.modulate.a = 0.0
 	create_tween().tween_property(column,"modulate:a",1.0,0.45)
 
