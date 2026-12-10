@@ -264,6 +264,7 @@ func _ready():
 	_build_park()
 	_build_signature_park()
 	_setup_park_ball()
+	_setup_park_rides()
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
@@ -453,7 +454,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 137",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 138",14,Color("#9aafc2"))
 	bg.modulate.a = 0.0
 	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
 
@@ -757,6 +758,8 @@ func _jump():
 		hero.velocity.y = 7
 func _talk():
 	if _gameplay_blocked():
+		return
+	if world_index == 0 and not driving and _park_ride_interact():
 		return
 	if world_index == 0 and not driving and is_instance_valid(park_ball) and hero.global_position.distance_to(park_ball.global_position) < 2.1:
 		var direction := -hero.global_transform.basis.z
@@ -3940,6 +3943,8 @@ func _close_memory_game() -> void:
 
 
 func _gameplay_blocked() -> bool:
+	if park_ride_active:
+		return true
 	if is_instance_valid(park_activity):
 		return true
 	if menu_open:
@@ -4169,3 +4174,45 @@ func _update_park_ball(delta: float) -> void:
 		park_ball.position = Vector3(12,0.65,11)
 		park_ball.linear_velocity = Vector3.ZERO
 		park_ball.angular_velocity = Vector3.ZERO
+
+var park_ride_active: bool = false
+
+func _setup_park_rides() -> void:
+	for item in [[Vector3(9,3.5,15),"Kaydırak"],[Vector3(15.5,3.5,15),"Salıncak"]]:
+		var sign := Label3D.new()
+		sign.text = str(item[1])
+		sign.font_size = 36
+		sign.pixel_size = 0.009
+		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(sign)
+		sign.position = item[0]
+
+func _park_ride_interact() -> bool:
+	if park_ride_active:
+		return true
+	var slide := hero.position.distance_to(Vector3(9,0,15)) < 2.4
+	var swing := hero.position.distance_to(Vector3(15.5,0,15)) < 2.4
+	if not slide and not swing:
+		return false
+	park_ride_active = true
+	_reset_gameplay_input()
+	hero.velocity = Vector3.ZERO
+	var ride := create_tween()
+	ride.set_trans(Tween.TRANS_SINE)
+	if slide:
+		status.text = "Kaydırak zamanı!"
+		ride.tween_property(hero,"position",Vector3(9,2.8,15),0.65)
+		ride.tween_property(hero,"position",Vector3(9,0.35,19),1.1)
+	else:
+		status.text = "Salıncak zamanı!"
+		ride.tween_property(hero,"position",Vector3(14.7,0.85,15),0.4)
+		for i in range(3):
+			ride.tween_property(hero,"position",Vector3(14.7,1.45,16.1),0.55)
+			ride.tween_property(hero,"position",Vector3(14.7,1.45,13.9),0.55)
+		ride.tween_property(hero,"position",Vector3(14.7,0.2,12.8),0.5)
+	ride.finished.connect(func():
+		park_ride_active = false
+		status.text = "Parkta eğlence tamamlandı!"
+		_play_reward_sound()
+	)
+	return true
