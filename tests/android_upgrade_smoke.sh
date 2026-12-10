@@ -11,24 +11,39 @@ abi="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 sha256sum before.apk after.apk | tee apk-hashes.txt
 app_file() { adb shell -T run-as "$pkg" "$@" | tr -d '\r'; }
 check_version() { adb shell dumpsys package "$pkg" | tr -d '\r' > "package-$1.txt"; grep -E "[[:space:]]versionCode=$1([[:space:]]|$)" "package-$1.txt"; }
-find_button() {
-  local word="$1" evidence="$2" budget="$3" row="" begin=$SECONDS
-  while ((SECONDS - begin < budget)); do
+find_primary() {
+  local evidence="$1" budget="$2" begin=$SECONDS
+  while (( SECONDS - begin < budget )); do
     adb exec-out screencap -p > "$evidence.png"
-    python3 - "$evidence" <<'PYIMG'
+    if python3 - "$evidence.png" <<'PYIMG'
 import sys
-from PIL import Image, ImageOps
-name = sys.argv[1]
-image = Image.open(name + ".png")
-image = ImageOps.autocontrast(ImageOps.grayscale(image))
-image.resize((image.width * 2, image.height * 2)).save(name + "-ocr.png")
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+w, h = im.size
+pixels = im.load()
+# The highlighted button is the only large gold rectangle in the right
+# column. Detect the clickable body, independent of OCR contrast/polarity.
+rows = []
+for y in range(h // 5, (3*h) // 5, 2):
+    xs = [x for x in range(w*55//100, w*96//100, 2)
+          if (lambda rgb: all(abs(a-b) <= 7 for a,b in zip(rgb,(216,177,108))))(pixels[x,y])]
+    if len(xs) >= w*9//100:
+        rows.append((xs[0], xs[-1], y))
+from itertools import groupby
+segments = [[pair[1] for pair in group] for _, group in
+            groupby(enumerate(rows), key=lambda pair: pair[1][2] - 2*pair[0])]
+rows = max(segments, key=len, default=[])
+if len(rows) < h//35 or rows[-1][2] - rows[0][2] > h//7:
+    sys.exit(1)
+left, right = min(r[0] for r in rows), max(r[1] for r in rows)
+top, bottom = rows[0][2], rows[-1][2]
+im.crop((left+24,top+4,right-24,bottom-4)).save(sys.argv[1][:-4] + "-button.png")
+print((left + right)//2, (top + bottom)//2)
 PYIMG
-    tesseract "$evidence-ocr.png" "$evidence" --psm 11 tsv 2>/dev/null
-    row="$(awk -F '\t' -v target="$word" 'tolower($12)==tolower(target) { print int(($7+$9/2)/2),int(($8+$10/2)/2); exit }' "$evidence.tsv")"
-    if [[ -n "$row" ]]; then printf '%s\n' "$row"; return; fi
-    sleep 3
+    then return; fi
+    sleep 2
   done
-  echo "UI not seen within ${budget}s: $word" >&2
+  echo "Highlighted menu action not seen within ${budget}s" >&2
   return 1
 }
 save=files/alphan_progress.cfg
@@ -62,24 +77,35 @@ materials=7
 bond=12
 SAVE
   adb shell -T "run-as $pkg sh -c 'cat > $backup'" < fixture.cfg
-  adb install -r after.apk | tee install-138.log
+  adb install -r after.apk | tee install-103.log
   app_file cat "$backup" > carried.cfg
   cmp fixture.cfg carried.cfg
   echo FIXTURE_RETAINED_IN_UPGRADE
 else
-  adb install after.apk | tee install-138.log
+  adb install after.apk | tee install-103.log
 fi
-grep -Fx Success install-138.log
-check_version 102
+grep -Fx Success install-103.log
+check_version 103
 component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
 [[ "$component" == "$pkg/"* ]]
 started=$SECONDS
 adb shell am start -W -n "$component" | tee launch.log
 grep -Fx 'Status: ok' launch.log
-word=Yeni
-[[ "$mode" == upgrade ]] && word=devam
-find_button "$word" menu 150 > title-position.txt
-grep -Eiq 'Ayarlar|Alphan' menu.tsv
+find_primary menu 150 > title-position.txt
+python3 - <<'PYEDGES'
+from PIL import Image
+im = Image.open("menu.png").convert("RGB")
+w, h = im.size
+assert max(im.getpixel((int(w*0.02),int(h*0.45)))) > 28, "left side is letterboxed"
+assert max(im.getpixel((int(w*0.98),int(h*0.45)))) > 28, "right side is letterboxed"
+print("MENU_FILLS_WIDE_VIEWPORT",w,h)
+PYEDGES
+tesseract menu-button.png stdout --psm 7 2>/dev/null | tee visible-action.txt
+if [[ "$mode" == upgrade ]]; then
+  grep -Eiq 'devam' visible-action.txt
+else
+  grep -Eiq 'yeni' visible-action.txt
+fi
 echo "MENU_VISIBLE_SECONDS=$((SECONDS-started))"
 read -r tap_x tap_y < title-position.txt
 tapped=$SECONDS
@@ -96,7 +122,8 @@ sleep 3
 adb exec-out screencap -p > neighborhood.png
 adb shell input keyevent KEYCODE_ESCAPE
 sleep 3
-find_button Yeni return-menu 45 > return-position.txt
+find_primary return-menu 45 > return-position.txt
+tesseract return-menu-button.png stdout --psm 7 2>/dev/null | grep -Ei devam
 app_file cat "$save" > save-after-menu.txt
 if [[ "$mode" == upgrade ]]; then
   for line in lesson=2 xp=137 attempts=4 correct=3 review=1 grade=5 built=1 materials=7 bond=12; do grep -Fx "$line" save-after-menu.txt; done
