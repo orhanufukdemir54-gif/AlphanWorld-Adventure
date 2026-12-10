@@ -263,6 +263,7 @@ func _ready():
 	add_child(workshop_sign)
 	_build_park()
 	_build_signature_park()
+	_setup_park_ball()
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
@@ -452,7 +453,7 @@ func _show_menu():
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 136",14,Color("#9aafc2"))
+	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 137",14,Color("#9aafc2"))
 	bg.modulate.a = 0.0
 	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
 
@@ -756,6 +757,11 @@ func _jump():
 		hero.velocity.y = 7
 func _talk():
 	if _gameplay_blocked():
+		return
+	if world_index == 0 and not driving and is_instance_valid(park_ball) and hero.global_position.distance_to(park_ball.global_position) < 2.1:
+		var direction := -hero.global_transform.basis.z
+		park_ball.apply_central_impulse(Vector3(direction.x*4.5,1.4,direction.z*4.5))
+		status.text = "Topa vurdun! Kaleye doğru ilerle."
 		return
 	if world_index == 0 and not driving and hero.position.distance_to(Vector3(12,0,9)) < 5.0:
 		_open_park_activity()
@@ -1286,6 +1292,7 @@ func _physics_process(delta):
 		car.position = Vector3(hero.position.x,0,hero.position.z)
 		car.rotation.y = hero.rotation.y
 	_update_world(delta)
+	_update_park_ball(delta)
 	for reward in world_rewards.duplicate():
 		reward.rotate_y(delta*2)
 		if hero.global_position.distance_to(reward.global_position)<1.3:
@@ -4104,3 +4111,61 @@ func _close_park_activity() -> void:
 	park_activity = null
 	park_buttons.clear()
 	_reset_gameplay_input()
+
+var park_ball: RigidBody3D
+var park_goal_cooldown: float = 0.0
+
+func _setup_park_ball() -> void:
+	park_ball = RigidBody3D.new()
+	park_ball.mass = 0.45
+	park_ball.linear_damp = 0.65
+	park_ball.angular_damp = 0.8
+	var physics_material := PhysicsMaterial.new()
+	physics_material.bounce = 0.55
+	physics_material.friction = 0.65
+	park_ball.physics_material_override = physics_material
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.30
+	shape.shape = sphere
+	park_ball.add_child(shape)
+	var visual := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.30
+	mesh.height = 0.60
+	visual.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("#f4a93e")
+	visual.material_override = material
+	park_ball.add_child(visual)
+	add_child(park_ball)
+	park_ball.position = Vector3(12,0.65,11)
+	for x in [10.5,13.5]:
+		_room_prop(Vector3(x,1.0,5.5),Vector3(0.12,2.0,0.12),Color.WHITE)
+	_room_prop(Vector3(12,2.0,5.5),Vector3(3.1,0.12,0.12),Color.WHITE)
+	var goal := Area3D.new()
+	goal.collision_mask = park_ball.collision_layer
+	var trigger := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.8,1.8,0.5)
+	trigger.shape = box
+	goal.add_child(trigger)
+	add_child(goal)
+	goal.position = Vector3(12,0.9,5.5)
+	goal.body_entered.connect(_park_goal_entered)
+
+func _park_goal_entered(body: Node3D) -> void:
+	if body != park_ball or world_index != 0 or park_goal_cooldown > 0:
+		return
+	park_goal_cooldown = 3.0
+	status.text = "GOL! Harika vuruş Alphan!"
+	_play_reward_sound()
+
+func _update_park_ball(delta: float) -> void:
+	if not is_instance_valid(park_ball):
+		return
+	park_goal_cooldown = maxf(0.0,park_goal_cooldown-delta)
+	if park_ball.position.y < -2.0 or park_ball.position.distance_to(Vector3(12,0,9)) > 12.0:
+		park_ball.position = Vector3(12,0.65,11)
+		park_ball.linear_velocity = Vector3.ZERO
+		park_ball.angular_velocity = Vector3.ZERO
