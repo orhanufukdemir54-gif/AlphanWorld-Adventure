@@ -42,7 +42,7 @@ func _check() -> void:
 			return
 		for prior in placed:
 			if placed[prior].intersects(control.get_global_rect()):
-				push_error("HUD actions overlap: %s / %s" % [prior,key])
+				push_error("HUD actions overlap in %s: %s %s / %s %s" % [safe,prior,placed[prior],key,control.get_global_rect()])
 				quit(1)
 				return
 		placed[key] = control.get_global_rect()

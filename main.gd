@@ -1982,6 +1982,7 @@ func _layout_hud_controls() -> void:
 func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption: String):
 	button.position = at
 	button.text = caption
+	button.expand_icon = true
 	button.add_theme_font_size_override("font_size",26)
 	button.add_theme_constant_override("icon_max_width",40)
 	button.add_theme_constant_override("h_separation",10)
@@ -1994,11 +1995,11 @@ func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption
 	button.size = dimensions
 	if caption in ["Harita","Çanta","Menü","Görevler","Zıpla"]:
 		_round_adventure_button(button,base)
-	if caption in ["Harita","Çanta","Menü","Görevler","Güç","Araç","Bıdık","Konuş"]:
-		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("icon_max_width",30)
-		button.add_theme_constant_override("h_separation",4)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width",24)
+	button.add_theme_constant_override("h_separation",4)
+	button.add_theme_font_size_override("font_size",19)
 
 func _apply_premium_button(button: Button, base: Color):
 	for state in ["normal","hover","pressed","disabled"]:
@@ -2563,17 +2564,21 @@ func _round_adventure_button(button: Button, base: Color):
 		var tint = base.lightened(0.22) if state == "hover" else base
 		if state == "pressed":
 			tint = base.darkened(0.28)
-		var art = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><defs><radialGradient id="b" cx="35%" cy="22%" r="85%"><stop stop-color="#'+tint.lightened(0.55).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.65).to_html(false)+'"/></radialGradient><linearGradient id="gold" x2="0%" y2="100%"><stop stop-color="#fff5bd"/><stop offset=".5" stop-color="#c38a35"/><stop offset="1" stop-color="#ffe09a"/></linearGradient></defs><circle cx="64" cy="68" r="58" fill="#11182b" opacity=".8"/><circle cx="64" cy="62" r="57" fill="url(#gold)"/><circle cx="64" cy="62" r="51" fill="url(#b)" stroke="#fff4cf" stroke-width="1.5"/><path d="M23 40Q64 1 105 40" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/></svg>'
-		var img = Image.new()
-		if img.load_svg_from_string(art) == OK:
-			var skin = StyleBoxTexture.new()
-			skin.texture = ImageTexture.create_from_image(img)
-			for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
-				skin.set_content_margin(side,10.0)
-			button.add_theme_stylebox_override(state,skin)
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	button.add_theme_constant_override("icon_max_width",42)
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = tint.darkened(0.22)
+		skin.border_color = Color("#e9cb83")
+		skin.set_border_width_all(2)
+		skin.set_corner_radius_all(26)
+		skin.shadow_color = Color(0.04,0.08,0.15,0.7)
+		skin.shadow_size = 3
+		skin.shadow_offset = Vector2(0,2)
+		for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+			skin.set_content_margin(side,6.0)
+		button.add_theme_stylebox_override(state,skin)
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width",24)
 	button.add_theme_font_size_override("font_size",20)
 	button.add_theme_color_override("font_outline_color",Color("#101522"))
 	button.add_theme_constant_override("outline_size",3)
