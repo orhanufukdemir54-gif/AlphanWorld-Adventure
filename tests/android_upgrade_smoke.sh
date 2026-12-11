@@ -55,7 +55,7 @@ adb shell wm density 240
 if [[ "$mode" == upgrade ]]; then
   adb install before.apk | tee install-before.log
   grep -Fx Success install-before.log
-  check_version 101
+  check_version 103
   app_file mkdir -p files
   cat > fixture.cfg <<'SAVE'
 [progress]
@@ -77,15 +77,15 @@ materials=7
 bond=12
 SAVE
   adb shell -T "run-as $pkg sh -c 'cat > $backup'" < fixture.cfg
-  adb install -r after.apk | tee install-103.log
+  adb install -r after.apk | tee install-104.log
   app_file cat "$backup" > carried.cfg
   cmp fixture.cfg carried.cfg
   echo FIXTURE_RETAINED_IN_UPGRADE
 else
-  adb install after.apk | tee install-103.log
+  adb install after.apk | tee install-104.log
 fi
-grep -Fx Success install-103.log
-check_version 103
+grep -Fx Success install-104.log
+check_version 104
 component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
 [[ "$component" == "$pkg/"* ]]
 started=$SECONDS
@@ -120,7 +120,42 @@ grep 'ADVENTURE_WORLD_READY' startup-game.txt
 echo "NEIGHBORHOOD_READY_SECONDS=$((SECONDS-tapped))"
 sleep 3
 adb exec-out screencap -p > neighborhood.png
-adb shell input keyevent KEYCODE_ESCAPE
+# Use the visible playfield (which intentionally retains 16:9) for real touch tests.
+read -r move_x move_y end_y camera_x camera_y menu_x menu_y < <(python3 - <<'PYTOUCH'
+from PIL import Image
+im = Image.open("neighborhood.png")
+w, h = im.size
+scale = min(w / 1280.0, h / 720.0)
+left, top = (w-1280*scale)/2,(h-720*scale)/2
+print(int(left+95*scale),int(top+624*scale),int(top+505*scale),
+      int(left+1097*scale),int(top+45*scale),int(left+1212*scale),int(top+57*scale))
+PYTOUCH
+)
+sleep 1
+adb exec-out screencap -p > neighborhood-idle.png
+adb shell input swipe "$move_x" "$move_y" "$move_x" "$end_y" 1200
+sleep 2
+adb exec-out screencap -p > after-movement.png
+adb shell input tap "$camera_x" "$camera_y"
+sleep 2
+adb exec-out screencap -p > after-camera.png
+python3 - <<'PYMOTION'
+from PIL import Image, ImageChops, ImageStat
+def scene(path):
+    im=Image.open(path).convert("RGB")
+    w,h=im.size
+    return im.crop((int(w*.31),int(h*.24),int(w*.68),int(h*.77))).resize((160,100))
+def delta(a,b):
+    return sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)/3
+first=scene("neighborhood.png")
+idle=scene("neighborhood-idle.png")
+moved=scene("after-movement.png")
+zoomed=scene("after-camera.png")
+print("SCENE_DIFFERENCES", delta(first,idle),delta(idle,moved),delta(moved,zoomed))
+assert delta(idle,moved) > max(3,1.5*delta(first,idle)), "Joystick swipe did not visibly change the playfield"
+assert delta(moved,zoomed) > max(3,1.5*delta(first,idle)), "Camera button did not visibly change the playfield"
+PYMOTION
+adb shell input tap "$menu_x" "$menu_y"
 sleep 3
 find_primary return-menu 45 > return-position.txt
 tesseract return-menu-button.png stdout --psm 7 2>/dev/null | grep -Ei devam
