@@ -337,6 +337,7 @@ func _build_world() -> void:
 	_upgrade_hud(hud)
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
+	_install_hud_layout(hud)
 	_load_progress()
 	_setup_memory_bird()
 	_setup_sky_treasures()
@@ -1919,6 +1920,64 @@ func _upgrade_hud(hud: CanvasLayer):
 		var ring = _game_panel(Color(0.06,0.13,0.20,0.55),Color(0.9,0.75,0.35,0.8))
 		ring.set_corner_radius_all(75)
 		stick_base.add_theme_stylebox_override("panel",ring)
+
+# Position by the rendered control size, not the requested size: a themed text
+# or icon can make a Control larger. Keep the original 3D playfield aspect.
+var hud_controls: Dictionary = {}
+
+func _install_hud_layout(hud: CanvasLayer) -> void:
+	for child in hud.get_children():
+		if child is Button:
+			hud_controls[child.text] = child
+		elif child is Control:
+			for nested in child.get_children():
+				if nested is Button and nested.text in ["Koş","Kamera"]:
+					hud_controls[nested.text] = nested
+	get_viewport().size_changed.connect(_layout_hud_controls)
+	_layout_hud_controls.call_deferred()
+
+func _layout_hud_controls() -> void:
+	var frame := get_viewport().get_visible_rect().size
+	const EDGE := 20.0
+	const GAP := 10.0
+	var right_width := 96.0
+	for label in ["Menü","Harita","Çanta","Görevler"]:
+		var button: Button = hud_controls.get(label)
+		if button != null:
+			right_width = maxf(right_width,button.get_combined_minimum_size().x)
+	var y := EDGE
+	for label in ["Menü","Harita","Çanta","Görevler"]:
+		var button: Button = hud_controls.get(label)
+		if button != null:
+			button.size = Vector2(right_width,maxf(74.0,button.get_combined_minimum_size().y))
+			button.position = Vector2(frame.x-EDGE-right_width,y)
+			y += button.size.y+GAP
+	var side_x := frame.x-EDGE-right_width-GAP
+	for label in ["Kamera","Eve dön"]:
+		var button: Button = hud_controls.get(label)
+		if button != null:
+			button.size = Vector2(104,50).max(button.get_combined_minimum_size())
+			side_x -= button.size.x
+			button.position = Vector2(side_x,EDGE)
+			side_x -= GAP
+	var row := ["Güç","Araç","Bıdık","Konuş"]
+	var total := GAP*float(row.size()-1)
+	for label in row:
+		var button: Button = hud_controls[label]
+		button.size = Vector2(104,70).max(button.get_combined_minimum_size())
+		total += button.size.x
+	var x := (frame.x-total)*0.5
+	for label in row:
+		var button: Button = hud_controls[label]
+		button.position = Vector2(x,frame.y-EDGE-button.size.y)
+		x += button.size.x+GAP
+	var jump: Button = hud_controls["Zıpla"]
+	jump.size = Vector2(106,106).max(jump.get_combined_minimum_size())
+	jump.position = frame - jump.size - Vector2(EDGE,EDGE)
+	var run: Button = hud_controls["Koş"]
+	run.size = Vector2(82,82).max(run.get_combined_minimum_size())
+	run.position = Vector2(jump.position.x-GAP-18.0-run.size.x,frame.y-EDGE-12.0-run.size.y)
+	stick_base.position = Vector2(EDGE,frame.y-EDGE-stick_base.size.y)
 
 func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption: String):
 	button.position = at

@@ -30,6 +30,23 @@ func _check() -> void:
 		push_error("Neighborhood must be ready after entering")
 		quit(1)
 		return
+	await process_frame
+	game._layout_hud_controls()
+	var safe := root.get_visible_rect().grow(-19)
+	var placed := {}
+	for key in ["Menü","Harita","Çanta","Görevler","Güç","Araç","Bıdık","Konuş","Kamera","Koş","Zıpla","Eve dön"]:
+		var control: Button = game.hud_controls.get(key)
+		if control == null or not safe.encloses(control.get_global_rect()):
+			push_error("HUD action outside the safe gameplay frame: " + key)
+			quit(1)
+			return
+		for prior in placed:
+			if placed[prior].intersects(control.get_global_rect()):
+				push_error("HUD actions overlap: %s / %s" % [prior,key])
+				quit(1)
+				return
+		placed[key] = control.get_global_rect()
+	print("ADVENTURE_HUD_SAFE_OK")
 	if not FileAccess.file_exists("user://alphan_progress.cfg"):
 		push_error("New adventure did not create its expected save")
 		quit(1)

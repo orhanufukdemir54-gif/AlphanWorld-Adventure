@@ -4,7 +4,7 @@ config/icon="res://AlphanAdventure.png"
 boot_splash/image="res://AlphanAdventure.png"
 boot_splash/bg_color=Color(0.02,0.05,0.12,1)
 config/name="Alphan World Adventure"
-config/version="1.0.3"
+config/version="1.0.4"
 run/main_scene="res://main.tscn"
 [display]
 window/size/viewport_width=1280
