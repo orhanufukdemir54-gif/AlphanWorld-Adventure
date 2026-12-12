@@ -21,17 +21,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Get the exact signed APKs from Adventure 1.0.4 and 1.0.5
+      - name: Get the exact signed APKs from Adventure 1.0.4 and 1.0.6
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir android-lab
           cd android-lab
           gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16521384213/zip" > before.zip
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16618850460/zip" > after.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16618962166/zip" > after.zip
           sha256sum -c <<'HASHES'
           91b71dc4548d8e631c5fa97da61f04377f3fa0b26f40154ef0ec94b1afa1cc69  before.zip
-          ef6c1fc18d772fabea31742c8a1abd42f8b10dfbcb7122db2d0299ea486aa2e1  after.zip
+          3cba9ee0b20c3ede6c713ec1f7a596e5e08a26be35cc2e522780ab3fbca64af6  after.zip
           HASHES
           unzip -p before.zip AlphanAdventure.apk > before.apk
           unzip -p after.zip AlphanAdventure.apk > after.apk
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Adventure-Android-105-${{ matrix.mode }}
+          name: Adventure-Android-106-${{ matrix.mode }}
           retention-days: 7
           path: |
             android-lab/*.log

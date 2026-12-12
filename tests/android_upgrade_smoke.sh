@@ -77,15 +77,15 @@ materials=7
 bond=12
 SAVE
   adb shell -T "run-as $pkg sh -c 'cat > $backup'" < fixture.cfg
-  adb install -r after.apk | tee install-105.log
+  adb install -r after.apk | tee install-106.log
   app_file cat "$backup" > carried.cfg
   cmp fixture.cfg carried.cfg
   echo FIXTURE_RETAINED_IN_UPGRADE
 else
-  adb install after.apk | tee install-105.log
+  adb install after.apk | tee install-106.log
 fi
-grep -Fx Success install-105.log
-check_version 105
+grep -Fx Success install-106.log
+check_version 106
 component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
 [[ "$component" == "$pkg/"* ]]
 started=$SECONDS
@@ -135,7 +135,9 @@ PYCOORD
 }
 nav_has() {
   local image="$1" expected="$2"
-  adb exec-out screencap -p > "$image.png"
+  local begin=$SECONDS
+  while (( SECONDS - begin < 30 )); do
+    adb exec-out screencap -p > "$image.png"
   python3 - "$image" <<'PYNAV'
 from PIL import Image
 import sys
@@ -144,10 +146,16 @@ im=Image.open(n+".png").convert("RGB")
 w,h=im.size
 s=min(w/1280,h/720)
 l,t=(w-1280*s)/2,(h-720*s)/2
-cropped=im.crop(tuple(int(x) for x in (l+866*s,t+25*s,l+1033*s,t+102*s)))
+cropped=im.crop(tuple(int(x) for x in (l+867*s,t+27*s,l+1030*s,t+64*s)))
 cropped.resize((cropped.width*2,cropped.height*2)).save(n+"-nav.png")
 PYNAV
-  tesseract "$image-nav.png" stdout --psm 7 2>/dev/null | tee "$image-nav.txt" | grep -Ei "$expected"
+    tesseract "$image-nav.png" stdout --psm 7 2>/dev/null > "$image-nav.txt"
+    if grep -Ei "$expected" "$image-nav.txt"; then return; fi
+    sleep 2
+  done
+  echo "Expected navigation label $expected" >&2
+  cat "$image-nav.txt" >&2
+  return 1
 }
 nav_has outside-first 'eve'
 tap_game 949 62
@@ -156,7 +164,13 @@ nav_has inside-first 'mahalle'
 tap_game 811 664
 sleep 2
 adb exec-out screencap -p > family-dialog.png
-app_file cat "$save" | grep -Fx 'family_visits=1'
+for _ in $(seq 1 12); do
+  app_file cat "$save" > save-after-family.txt
+  grep -Fxq 'family_visits=1' save-after-family.txt && break
+  sleep 2
+done
+grep -Fx 'family_visits=1' save-after-family.txt
+adb exec-out screencap -p > family-dialog.png
 adb shell input keyevent KEYCODE_ESCAPE
 sleep 1
 tap_game 949 62
