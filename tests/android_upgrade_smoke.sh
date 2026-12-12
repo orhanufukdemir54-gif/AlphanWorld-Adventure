@@ -158,7 +158,7 @@ PYNAV
   return 1
 }
 nav_has outside-first 'eve'
-tap_game 949 62
+tap_game 949 45
 sleep 2
 nav_has inside-first 'mahalle'
 tap_game 811 664
@@ -171,15 +171,42 @@ for _ in $(seq 1 12); do
 done
 grep -Fx 'family_visits=1' save-after-family.txt
 adb exec-out screencap -p > family-dialog.png
-adb shell input keyevent KEYCODE_ESCAPE
-sleep 1
-tap_game 949 62
+# Tap the visible conversation action, then wait for the modal to be gone.
+# A fixed delay after Escape can drop the next tap on the slower wide AVD.
+dialog_button_text() {
+  adb exec-out screencap -p > dialog-state.png
+  python3 - <<'PYDIALOG'
+from PIL import Image
+im=Image.open("dialog-state.png").convert("RGB")
+w,h=im.size
+s=min(w/1280,h/720)
+l,t=(w-1280*s)/2,(h-720*s)/2
+box=tuple(int(v) for v in (l+323*s,t+476*s,l+483*s,t+522*s))
+crop=im.crop(box)
+crop.resize((crop.width*2,crop.height*2)).save("dialog-close.png")
+PYDIALOG
+  tesseract dialog-close.png stdout --psm 7 2>/dev/null
+}
+for _ in $(seq 1 12); do
+  dialog_button_text > dialog-before.txt
+  grep -Eiq 'bitir' dialog-before.txt && break
+  sleep 1
+done
+grep -Ei 'bitir' dialog-before.txt
+tap_game 404 498
+for _ in $(seq 1 12); do
+  dialog_button_text > dialog-after.txt
+  grep -Eiq 'bitir' dialog-after.txt || break
+  sleep 1
+done
+if grep -Eiq 'bitir' dialog-after.txt; then echo "Conversation did not close" >&2; exit 1; fi
+tap_game 949 45
 sleep 2
 nav_has outside-return 'eve'
-tap_game 949 62
+tap_game 949 45
 sleep 2
 nav_has inside-return 'mahalle'
-tap_game 949 62
+tap_game 949 45
 sleep 2
 nav_has outside-final 'eve'
 echo ANDROID_HOME_ROUNDTRIP_OK
