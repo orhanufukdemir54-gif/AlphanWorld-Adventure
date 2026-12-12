@@ -51,6 +51,41 @@ func _check() -> void:
 		push_error("New adventure did not create its expected save")
 		quit(1)
 		return
+	var navigation: Button = game.hud_controls["Eve dön"]
+	navigation.pressed.emit()
+	game._update_mission()
+	if not game._is_at_home() or not game.mission_label.text.contains("Konuş"):
+		push_error("Home navigation must bring Alphan close enough to talk")
+		quit(1)
+		return
+	game.hud_controls["Konuş"].pressed.emit()
+	if not is_instance_valid(game.family_dialog) or game.family_visits != 1:
+		push_error("Talking at home must open the family dialogue once")
+		quit(1)
+		return
+	navigation.pressed.emit()
+	if not game._is_at_home():
+		push_error("Open dialogue must block travel")
+		quit(1)
+		return
+	game.family_dialog.confirmed.emit()
+	await process_frame
+	game._update_mission()
+	if not game.mission_label.text.contains("Okula git"):
+		push_error("The first family conversation must point to school next")
+		quit(1)
+		return
+	navigation.pressed.emit()
+	if game._is_at_home() or game.world_index != 0:
+		push_error("Leaving home must return to the neighborhood")
+		quit(1)
+		return
+	navigation.pressed.emit()
+	if not game._is_at_home() or game.family_visits != 1:
+		push_error("Returning home must preserve the completed conversation")
+		quit(1)
+		return
+	print("ADVENTURE_HOME_ROUNDTRIP_OK")
 	game._show_menu()
 	await process_frame
 	game._enter_adventure(false)

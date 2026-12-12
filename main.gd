@@ -727,25 +727,33 @@ func _setup_minimap(hud: CanvasLayer):
 	map_view.add_child(map_target)
 func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
-	var target: Node3D = mother
-	var task = "Eve dön.\nAilene seslenmek için Görev’e dokun."
+	var target_at := mother.position
+	var has_target := true
+	var task := "Eve dön, aileni bul."
+	if family_visits > 0:
+		target_at = Vector3(0,1,20)
+		task = "Okula git. Konuş’a dokun."
+	elif _is_at_home():
+		task = "Ailen için Konuş’a dokun."
 	if learned:
-		target = null
+		var closest: Node3D = null
 		for coin in coins:
 			if is_instance_valid(coin) and coin.visible:
-				if target == null or hero.position.distance_to(coin.position) < hero.position.distance_to(target.position):
-					target = coin
+				if closest == null or hero.position.distance_to(coin.position) < hero.position.distance_to(closest.position):
+					closest = coin
+		has_target = closest != null
+		if has_target:
+			target_at = closest.position
 		task = "Altınları keşfet ve topla."
-	map_target.visible = target != null
-	if target != null:
-		map_target.position = Vector2(105,105)+Vector2(target.position.x,target.position.z)*3.2
-	if target == null:
+	map_target.visible = has_target
+	if not has_target:
 		mission_label.text = "MACERA TAMAMLANDI!\nMahalleyi özgürce keşfet."
 		mission_marker.visible = false
 		return
+	map_target.position = Vector2(105,105)+Vector2(target_at.x,target_at.z)*3.2
 	mission_marker.visible = true
-	mission_marker.position = target.position + Vector3(0,2.3,0)
-	mission_label.text = "GÖREV • %d m\n%s" % [int(hero.position.distance_to(target.position)),task.split("\n")[0]]
+	mission_marker.position = target_at + Vector3(0,2.3,0)
+	mission_label.text = "GÖREV • %d m\n%s" % [int(hero.position.distance_to(target_at)),task]
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -1956,7 +1964,7 @@ func _layout_hud_controls() -> void:
 	for label in ["Kamera","Eve dön"]:
 		var button: Button = hud_controls.get(label)
 		if button != null:
-			button.size = Vector2(104,50).max(button.get_combined_minimum_size())
+			button.size = Vector2(176 if label == "Eve dön" else 104,50).max(button.get_combined_minimum_size())
 			side_x -= button.size.x
 			button.position = Vector2(side_x,EDGE)
 			side_x -= GAP
@@ -2663,7 +2671,7 @@ func _setup_return_navigation(hud: CanvasLayer):
 	home.size = Vector2(200, 70)
 	home.add_theme_font_size_override("font_size", 25)
 	_apply_premium_button(home, Color("#245b65"))
-	home.pressed.connect(_return_to_home)
+	home.pressed.connect(_toggle_home_navigation)
 	var location := Label.new()
 	hud.add_child(location)
 	location.position = Vector2(290, 75)
@@ -2676,11 +2684,25 @@ func _setup_return_navigation(hud: CanvasLayer):
 	timer.wait_time = 0.2
 	timer.autostart = true
 	hud.add_child(timer)
-	timer.timeout.connect(func():
-		location.text = "Konum: " + destinations[world_index]
-		home.visible = world_index != 0 or hero.position.distance_to(Vector3(0, 1, -4)) > 4.0
-	)
-	home.hide()
+	timer.timeout.connect(_update_home_navigation.bind(home,location))
+	_update_home_navigation(home,location)
+
+func _is_at_home() -> bool:
+	return world_index == 0 and is_instance_valid(hero) and Vector2(hero.position.x,hero.position.z + 4.0).length() < 3.0
+
+func _update_home_navigation(button: Button, location: Label) -> void:
+	var inside := _is_at_home()
+	button.text = "Mahalleye çık" if inside else "Eve dön"
+	location.text = "Konum: " + ("Ev" if inside else destinations[world_index])
+
+func _toggle_home_navigation() -> void:
+	if _gameplay_blocked():
+		return
+	if _is_at_home():
+		_save_progress()
+		_travel_world(0)
+	else:
+		_return_to_home()
 
 func _return_to_home():
 	_save_progress()
