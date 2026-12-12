@@ -55,7 +55,7 @@ adb shell wm density 240
 if [[ "$mode" == upgrade ]]; then
   adb install before.apk | tee install-before.log
   grep -Fx Success install-before.log
-  check_version 103
+  check_version 104
   app_file mkdir -p files
   cat > fixture.cfg <<'SAVE'
 [progress]
@@ -77,15 +77,15 @@ materials=7
 bond=12
 SAVE
   adb shell -T "run-as $pkg sh -c 'cat > $backup'" < fixture.cfg
-  adb install -r after.apk | tee install-104.log
+  adb install -r after.apk | tee install-105.log
   app_file cat "$backup" > carried.cfg
   cmp fixture.cfg carried.cfg
   echo FIXTURE_RETAINED_IN_UPGRADE
 else
-  adb install after.apk | tee install-104.log
+  adb install after.apk | tee install-105.log
 fi
-grep -Fx Success install-104.log
-check_version 104
+grep -Fx Success install-105.log
+check_version 105
 component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
 [[ "$component" == "$pkg/"* ]]
 started=$SECONDS
@@ -119,6 +119,56 @@ done
 grep 'ADVENTURE_WORLD_READY' startup-game.txt
 echo "NEIGHBORHOOD_READY_SECONDS=$((SECONDS-tapped))"
 sleep 3
+adb exec-out screencap -p > neighborhood.png
+# Touch the HUD buttons in the actual landscape playfield.
+tap_game() {
+  local x y
+  read -r x y < <(python3 - "$1" "$2" <<'PYCOORD'
+from PIL import Image
+import sys
+w,h=Image.open("neighborhood.png").size
+s=min(w/1280,h/720)
+print(int((w-1280*s)/2+int(sys.argv[1])*s),int((h-720*s)/2+int(sys.argv[2])*s))
+PYCOORD
+)
+  adb shell input tap "$x" "$y"
+}
+nav_has() {
+  local image="$1" expected="$2"
+  adb exec-out screencap -p > "$image.png"
+  python3 - "$image" <<'PYNAV'
+from PIL import Image
+import sys
+n=sys.argv[1]
+im=Image.open(n+".png").convert("RGB")
+w,h=im.size
+s=min(w/1280,h/720)
+l,t=(w-1280*s)/2,(h-720*s)/2
+cropped=im.crop(tuple(int(x) for x in (l+866*s,t+25*s,l+1033*s,t+102*s)))
+cropped.resize((cropped.width*2,cropped.height*2)).save(n+"-nav.png")
+PYNAV
+  tesseract "$image-nav.png" stdout --psm 7 2>/dev/null | tee "$image-nav.txt" | grep -Ei "$expected"
+}
+nav_has outside-first 'eve'
+tap_game 949 62
+sleep 2
+nav_has inside-first 'mahalle'
+tap_game 811 664
+sleep 2
+adb exec-out screencap -p > family-dialog.png
+app_file cat "$save" | grep -Fx 'family_visits=1'
+adb shell input keyevent KEYCODE_ESCAPE
+sleep 1
+tap_game 949 62
+sleep 2
+nav_has outside-return 'eve'
+tap_game 949 62
+sleep 2
+nav_has inside-return 'mahalle'
+tap_game 949 62
+sleep 2
+nav_has outside-final 'eve'
+echo ANDROID_HOME_ROUNDTRIP_OK
 adb exec-out screencap -p > neighborhood.png
 # Use the visible playfield (which intentionally retains 16:9) for real touch tests.
 read -r move_x move_y end_y camera_x camera_y menu_x menu_y < <(python3 - <<'PYTOUCH'
@@ -160,6 +210,7 @@ sleep 3
 find_primary return-menu 45 > return-position.txt
 tesseract return-menu-button.png stdout --psm 7 2>/dev/null | grep -Ei devam
 app_file cat "$save" > save-after-menu.txt
+grep -Fx "family_visits=1" save-after-menu.txt
 if [[ "$mode" == upgrade ]]; then
   for line in lesson=2 xp=137 attempts=4 correct=3 review=1 grade=5 built=1 materials=7 bond=12; do grep -Fx "$line" save-after-menu.txt; done
   if cmp -s fixture.cfg save-after-menu.txt; then echo "File unchanged: game rewrite unproven" >&2; exit 1; fi
