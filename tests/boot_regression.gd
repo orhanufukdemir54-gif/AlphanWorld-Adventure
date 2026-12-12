@@ -54,7 +54,7 @@ func _check() -> void:
 	var navigation: Button = game.hud_controls["Eve dön"]
 	navigation.pressed.emit()
 	game._update_mission()
-	if not game._is_at_home() or not game.mission_label.text.contains("Konuş"):
+	if not game._is_at_home() or navigation.text != "Mahalleye çık" or not game.mission_label.text.contains("Konuş"):
 		push_error("Home navigation must bring Alphan close enough to talk")
 		quit(1)
 		return
@@ -76,7 +76,7 @@ func _check() -> void:
 		quit(1)
 		return
 	navigation.pressed.emit()
-	if game._is_at_home() or game.world_index != 0:
+	if game._is_at_home() or navigation.text != "Eve dön" or game.world_index != 0:
 		push_error("Leaving home must return to the neighborhood")
 		quit(1)
 		return

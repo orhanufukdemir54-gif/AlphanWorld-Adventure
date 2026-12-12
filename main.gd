@@ -1321,6 +1321,7 @@ func _physics_process(delta):
 		_reset_gameplay_input()
 		return
 	if not menu_open and is_instance_valid(mission_label):
+		_update_home_navigation()
 		if world_index == 0:
 			_update_mission()
 		else:
@@ -1863,7 +1864,7 @@ func _upgrade_hud(hud: CanvasLayer):
 	_style_game_controls(hud)
 	_signature_nested_controls(hud)
 	_hud_card(profile_label,Vector2(18,18),Vector2(250,44),22,Color("#fff0b0"))
-	_hud_card(status,Vector2(410,14),Vector2(460,42),20,Color.WHITE)
+	_hud_card(status,Vector2(390,14),Vector2(435,42),20,Color.WHITE)
 	_hud_card(world_info,Vector2(18,82),Vector2(250,52),18,Color("#e2efff"))
 	status.text = "Alphan ve Bıdık"
 	var xp = ProgressBar.new()
@@ -2663,6 +2664,9 @@ func _open_room_preferences():
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(620, 240))
 
+var home_action: Button
+var home_location: Label
+
 func _setup_return_navigation(hud: CanvasLayer):
 	var home := Button.new()
 	home.text = "Eve dön"
@@ -2680,20 +2684,23 @@ func _setup_return_navigation(hud: CanvasLayer):
 	location.add_theme_color_override("font_shadow_color", Color.BLACK)
 	location.add_theme_constant_override("shadow_offset_x", 2)
 	location.add_theme_constant_override("shadow_offset_y", 2)
-	var timer := Timer.new()
-	timer.wait_time = 0.2
-	timer.autostart = true
-	hud.add_child(timer)
-	timer.timeout.connect(_update_home_navigation.bind(home,location))
-	_update_home_navigation(home,location)
+	home_action = home
+	home_location = location
+	_update_home_navigation()
 
 func _is_at_home() -> bool:
 	return world_index == 0 and is_instance_valid(hero) and Vector2(hero.position.x,hero.position.z + 4.0).length() < 3.0
 
-func _update_home_navigation(button: Button, location: Label) -> void:
+func _update_home_navigation() -> void:
+	if not is_instance_valid(home_action):
+		return
 	var inside := _is_at_home()
-	button.text = "Mahalleye çık" if inside else "Eve dön"
-	location.text = "Konum: " + ("Ev" if inside else destinations[world_index])
+	var caption := "Mahalleye çık" if inside else "Eve dön"
+	var location_text := "Konum: " + ("Ev" if inside else str(destinations[world_index]))
+	if home_action.text != caption:
+		home_action.text = caption
+	if home_location.text != location_text:
+		home_location.text = location_text
 
 func _toggle_home_navigation() -> void:
 	if _gameplay_blocked():
@@ -2703,6 +2710,7 @@ func _toggle_home_navigation() -> void:
 		_travel_world(0)
 	else:
 		_return_to_home()
+	_update_home_navigation()
 
 func _return_to_home():
 	_save_progress()
