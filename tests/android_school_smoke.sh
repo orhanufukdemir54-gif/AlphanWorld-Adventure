@@ -258,27 +258,28 @@ done
 adb exec-out screencap -p > school-arrival.png
 tap_game 811 664
 tap_dialog_phrase() {
-  local stem="$1" pattern="$2"
+  local stem="$1" pattern="$2" top="$3" bottom="$4"
   local start=$SECONDS
   while (( SECONDS-start < 35 )); do
     adb exec-out screencap -p > "$stem.png"
-    python3 - "$stem" <<'PY'
+    python3 - "$stem" "$top" "$bottom" <<'PY'
 from PIL import Image
 import sys
 stem=sys.argv[1]
-im=Image.open(stem+".png").convert("RGB")
+top,bottom=map(int,sys.argv[2:])
+im=Image.open(stem+".png").convert("L")
 w,h=im.size
 s=min(w/1280,h/720)
 l,t=(w-1280*s)/2,(h-720*s)/2
-box=tuple(int(v) for v in (l+290*s,t+210*s,l+990*s,t+555*s))
+box=tuple(int(v) for v in (l+398*s,t+top*s,l+895*s,t+bottom*s))
 crop=im.crop(box)
-crop.resize((crop.width*2,crop.height*2)).save(stem+"-read.png")
+crop.resize((crop.width*3,crop.height*3)).point(lambda v: 0 if v>=160 else 255).save(stem+"-read.png")
 PY
-    tesseract "$stem-read.png" stdout --psm 11 tsv 2>/dev/null > "$stem.tsv"
-    if xy="$(python3 - "$stem" "$pattern" <<'PY'
+    tesseract "$stem-read.png" stdout --psm 7 tsv 2>/dev/null > "$stem.tsv"
+    if xy="$(python3 - "$stem" "$pattern" "$top" <<'PY'
 from PIL import Image
 import csv, re, sys
-stem, pattern=sys.argv[1:]
+stem, pattern, crop_y=sys.argv[1:]
 w,h=Image.open(stem+".png").size
 s=min(w/1280,h/720)
 l,t=(w-1280*s)/2,(h-720*s)/2
@@ -297,9 +298,7 @@ for rows in groups.values():
    right=max(int(r["left"])+int(r["width"]) for r in words)
    top=min(int(r["top"]) for r in words)
    bottom=max(int(r["top"])+int(r["height"]) for r in words)
-   # Replies are at the bottom of the dialog, below the question and reward text.
-   if (top+bottom)/4 + 210*s < 400*s: continue
-   print(int(l+290*s+(left+right)/4),int(t+210*s+(top+bottom)/4))
+   print(int(l+398*s+(left+right)/6),int(t+int(crop_y)*s+(top+bottom)/6))
    sys.exit(0)
 sys.exit(1)
 PY
@@ -313,7 +312,7 @@ PY
   echo "Dialog action not found: $pattern" >&2
   return 1
 }
-tap_dialog_phrase quiz-wrong '3 paket'
+tap_dialog_phrase quiz-wrong '3 paket' 452 492
 for _ in $(seq 1 10); do
   app_file cat "$save" > school-incorrect.txt
   grep -Fxq 'attempts=1' school-incorrect.txt && break
@@ -323,8 +322,8 @@ grep -Fx 'lesson=0' school-incorrect.txt
 grep -Fx 'attempts=1' school-incorrect.txt
 grep -Fx 'correct=0' school-incorrect.txt
 grep -Fx 'xp=0' school-incorrect.txt
-tap_dialog_phrase quiz-retry '(Tekrar dene|Tekrar)'
-tap_dialog_phrase quiz-correct '4 paket'
+tap_dialog_phrase quiz-retry '(Tekrar dene|Tekrar)' 428 482
+tap_dialog_phrase quiz-correct '4 paket' 452 492
 for _ in $(seq 1 10); do
   app_file cat "$save" > school-reward.txt
   grep -Fxq 'lesson=1' school-reward.txt && break
