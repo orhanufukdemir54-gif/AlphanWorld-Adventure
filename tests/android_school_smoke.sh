@@ -240,16 +240,21 @@ PY
 }
 progress="$(school_distance school-guide)"
 grep -Eiq 'okula' school-guide-mission.txt
-for step in $(seq 1 12); do
+for step in $(seq 1 34); do
   progress="$(school_distance "school-walk-${step}")"
   echo "SCHOOL_DISTANCE=${progress:-unreadable}"
-  if [[ "$progress" =~ ^[0-3]$ ]]; then break; fi
-  ms=1000
-  if [[ "$progress" =~ ^[4-6]$ ]]; then ms=520; fi
+  if [[ "$progress" =~ ^[0-2]$ ]]; then break; fi
+  ms=650
+  if [[ "$progress" =~ ^[0-9]+$ ]]; then
+    # Longer drags outside the entrance, then short steps to stay in range.
+    if (( 10#$progress >= 9 )); then ms=2300
+    elif (( 10#$progress >= 6 )); then ms=1400
+    fi
+  fi
   adb shell input swipe "$walk_x" "$walk_top" "$walk_x" "$walk_bottom" "$ms"
   sleep 1
 done
-[[ "$progress" =~ ^[0-3]$ ]]
+[[ "$progress" =~ ^[0-2]$ ]]
 adb exec-out screencap -p > school-arrival.png
 tap_game 811 664
 tap_dialog_phrase() {
