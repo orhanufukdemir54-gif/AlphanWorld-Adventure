@@ -37,6 +37,8 @@ var map_view: Control
 var map_player: ColorRect
 var map_target: ColorRect
 var mission_marker: Label3D
+const SCHOOL_TARGET := Vector3(0.0, 1.0, 20.0)
+var school_wayfinding_signs: Array[Label3D] = []
 var hero: CharacterBody3D
 var cam: Camera3D
 var axis := Vector2.ZERO
@@ -725,14 +727,49 @@ func _setup_minimap(hud: CanvasLayer):
 	map_target.size = Vector2(10,10)
 	map_target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_view.add_child(map_target)
+func _school_entry_available() -> bool:
+	return world_index == 0 and not driving and is_instance_valid(hero) and hero.position.distance_to(SCHOOL_TARGET - Vector3.UP) < 4.0
+
+func _school_direction() -> String:
+	# Inverse of the camera-relative rotation applied to joystick movement.
+	var delta := SCHOOL_TARGET - hero.position
+	var screen := Vector2(delta.x, delta.z).rotated(camera_yaw)
+	var directions := ["sağa", "sağ alta", "aşağı", "sol alta", "sola", "sol üste", "yukarı", "sağ üste"]
+	return directions[posmod(roundi(screen.angle() / (PI / 4.0)), 8)]
+
+func _update_school_controls() -> void:
+	var near_school := _school_entry_available()
+	var action: Button = hud_controls.get("Konuş")
+	if is_instance_valid(action):
+		var caption := "Derse başla" if near_school else "Konuş"
+		if action.text != caption:
+			action.text = caption
+			_layout_hud_controls()
+	var show_signs := world_index == 0 and hero.position.distance_to(SCHOOL_TARGET) > 6.0
+	for sign in school_wayfinding_signs:
+		sign.visible = show_signs
+
+func _style_mission_marker(school_target: bool) -> void:
+	var caption := "▼ OKUL" if school_target else "▼ GÖREV"
+	if mission_marker.text == caption:
+		return
+	mission_marker.no_depth_test = not school_target
+	mission_marker.pixel_size = 0.0035 if school_target else 0.008
+	mission_marker.text = caption
+
 func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
 	var target_at := mother.position
 	var has_target := true
 	var task := "Eve dön, aileni bul."
 	if family_visits > 0:
-		target_at = Vector3(0,1,20)
-		task = "Okula git. Konuş’a dokun."
+		target_at = SCHOOL_TARGET
+		if _school_entry_available():
+			task = "Okula yaklaştın.\nDerse başla’ya dokun."
+		elif _is_at_home():
+			task = "Okula git.\nÖnce mahalleye çık."
+		else:
+			task = "Okula git.\nÇubuğu %s çek." % _school_direction()
 	elif _is_at_home():
 		task = "Ailen için Konuş’a dokun."
 	if learned:
@@ -751,7 +788,9 @@ func _update_mission():
 		mission_marker.visible = false
 		return
 	map_target.position = Vector2(105,105)+Vector2(target_at.x,target_at.z)*3.2
-	mission_marker.visible = true
+	var school_target := family_visits > 0 and not learned
+	mission_marker.visible = not school_target or hero.position.distance_to(SCHOOL_TARGET) > 6.0
+	_style_mission_marker(school_target)
 	mission_marker.position = target_at + Vector3(0,2.3,0)
 	mission_label.text = "GÖREV • %d m\n%s" % [int(hero.position.distance_to(target_at)),task]
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
@@ -855,6 +894,10 @@ func _jump():
 func _talk():
 	if _gameplay_blocked():
 		return
+	if _school_entry_available():
+		axis = Vector2.ZERO
+		_open_lesson()
+		return
 	if world_index == 0 and not driving and _park_ride_interact():
 		return
 	if world_index == 0 and not driving and is_instance_valid(park_ball) and hero.global_position.distance_to(park_ball.global_position) < 2.1:
@@ -869,10 +912,6 @@ func _talk():
 		return
 	if world_index == 0 and not driving and hero.position.distance_to(Vector3(18,0,-18)) < 4.0:
 		_open_village()
-		return
-	if world_index == 0 and not driving and hero.position.distance_to(Vector3(0, 0, 20)) < 4.0:
-		axis = Vector2.ZERO
-		_open_lesson()
 		return
 	if world_index == 0 and hero.position.distance_to(Vector3(-2.8, 0, -5.2)) < 1.8:
 		_open_room_preferences()
@@ -1211,9 +1250,9 @@ func _build_school():
 	var sign := Label3D.new()
 	sign.text = "FATİH İLKOKULU"
 	var learning_sign := Label3D.new()
-	learning_sign.text = "Öğrenme merkezi • Yaklaş ve konuş"
+	learning_sign.text = "Öğrenme merkezi"
 	learning_sign.font_size = 48
-	learning_sign.pixel_size = 0.009
+	learning_sign.pixel_size = 0.004
 	learning_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(learning_sign)
 	learning_sign.position = Vector3(0, 2.8, 20)
@@ -1227,8 +1266,9 @@ func _build_school():
 	board.rotation.y = PI
 	add_child(board)
 	sign.font_size = 64
-	sign.pixel_size = 0.012
+	sign.pixel_size = 0.005
 	add_child(sign)
+	school_wayfinding_signs.assign([sign, learning_sign])
 	sign.position = Vector3(0,3.5,17.3)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	for x in [-5.0,5.0]:
@@ -1322,9 +1362,11 @@ func _physics_process(delta):
 		return
 	if not menu_open and is_instance_valid(mission_label):
 		_update_home_navigation()
+		_update_school_controls()
 		if world_index == 0:
 			_update_mission()
 		else:
+			_style_mission_marker(false)
 			mission_marker.visible = not world_rewards.is_empty()
 			if mission_marker.visible:
 				mission_marker.global_position = _premium_target() + Vector3.UP * 2.3

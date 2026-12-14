@@ -80,12 +80,46 @@ func _check() -> void:
 		push_error("Leaving home must return to the neighborhood")
 		quit(1)
 		return
+	game._update_school_controls()
+	game._update_mission()
+	if not game.mission_label.text.contains("aşağı") or game.hud_controls["Konuş"].text != "Konuş":
+		push_error("School direction must point down from the neighborhood spawn")
+		quit(1)
+		return
+	game.camera_yaw = PI
+	game._update_mission()
+	if not game.mission_label.text.contains("yukarı"):
+		push_error("School direction must follow the camera")
+		quit(1)
+		return
+	game.camera_yaw = 0
+	game.hero.position = Vector3(0,1,18.0)
+	game._update_school_controls()
+	game._update_mission()
+	if game.hud_controls["Konuş"].text != "Derse başla" or game.mission_marker.visible or game.school_wayfinding_signs[0].visible:
+		push_error("School entrance must show the lesson action without blocking the view")
+		quit(1)
+		return
+	var lesson_button: Button = game.hud_controls["Konuş"]
+	if not safe.encloses(lesson_button.get_global_rect()) or lesson_button.get_global_rect().intersects(game.hud_controls["Bıdık"].get_global_rect()):
+		push_error("Lesson action must fit the HUD")
+		quit(1)
+		return
+	lesson_button.pressed.emit()
+	if not is_instance_valid(game.school_quiz):
+		push_error("The visible lesson action must open the first question")
+		quit(1)
+		return
+	game.school_quiz.canceled.emit()
+	await process_frame
 	navigation.pressed.emit()
-	if not game._is_at_home() or game.family_visits != 1:
+	game._update_school_controls()
+	if game.hud_controls["Konuş"].text != "Konuş" or not game._is_at_home() or game.family_visits != 1:
 		push_error("Returning home must preserve the completed conversation")
 		quit(1)
 		return
 	print("ADVENTURE_HOME_ROUNDTRIP_OK")
+	print("ADVENTURE_SCHOOL_WAYFINDING_OK")
 	game._show_menu()
 	await process_frame
 	game._enter_adventure(false)
