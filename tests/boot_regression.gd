@@ -30,6 +30,36 @@ func _check() -> void:
 		push_error("Neighborhood must be ready after entering")
 		quit(1)
 		return
+	if not game.adventure_music.playing or not is_equal_approx(game.adventure_music.volume_db, linear_to_db(0.70)):
+		push_error("Default music gain not applied")
+		quit(1)
+		return
+	game.effects_level = 0
+	game.music_level = 35
+	game._apply_audio_settings()
+	game._play_reward_sound()
+	game._signature_menu_click()
+	if game.reward_sound.playing or is_instance_valid(game.menu_click) or not game.adventure_music.playing:
+		push_error("Effects mute must leave music playing")
+		quit(1)
+		return
+	game.effects_level = 85
+	game.music_level = 0
+	game._apply_audio_settings()
+	game._play_reward_sound()
+	if game.adventure_music.playing or not game.reward_sound.playing:
+		push_error("Music mute must leave reward effects available")
+		quit(1)
+		return
+	game._save_audio_settings()
+	game.music_level = 70
+	game.effects_level = 50
+	game._load_audio_settings()
+	if game.music_level != 0 or game.effects_level != 85:
+		push_error("Audio settings did not survive reload")
+		quit(1)
+		return
+	print("ADVENTURE_AUDIO_REGRESSION_OK")
 	await process_frame
 	game._layout_hud_controls()
 	var safe := root.get_visible_rect().grow(-19)

@@ -7,7 +7,10 @@ var menu_status: Label
 var menu_buttons: Array[Button] = []
 var menu_shadows := true
 var menu_music := true
-var menu_volume_db := -8.0
+var music_level := 70
+var effects_level := 85
+const AUDIO_SETTINGS_PATH := "user://adventure_audio.cfg"
+var menu_click: AudioStreamPlayer
 signal adventure_ready
 const SAVE_PATHS := ["user://alphan_progress.cfg", "user://alphan_progress.backup.cfg", "user://alphan_progress.cfg.bak"]
 var world_index := 0
@@ -137,6 +140,7 @@ var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
 
 func _ready():
+	_load_audio_settings()
 	_show_menu()
 	print("ADVENTURE_MENU_READY ms=", Time.get_ticks_msec())
 
@@ -144,6 +148,7 @@ func _enter_adventure(fresh: bool) -> void:
 	if world_loading:
 		return
 	if not world_ready:
+		var start_ms := Time.get_ticks_msec()
 		world_loading = true
 		for button in menu_buttons:
 			button.disabled = true
@@ -151,7 +156,7 @@ func _enter_adventure(fresh: bool) -> void:
 		await _build_world()
 		world_ready = true
 		world_loading = false
-		print("ADVENTURE_WORLD_READY ms=", Time.get_ticks_msec())
+		print("ADVENTURE_WORLD_READY ms=", Time.get_ticks_msec(), " load_ms=", Time.get_ticks_msec() - start_ms)
 	if fresh:
 		_new_adventure()
 	else:
@@ -333,9 +338,6 @@ func _build_world() -> void:
 	_setup_story(hud)
 	_setup_reward_sound()
 	_setup_adventure_music()
-	adventure_music.volume_db = menu_volume_db
-	if not menu_music:
-		adventure_music.stop()
 	_upgrade_hud(hud)
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
@@ -573,22 +575,71 @@ func _signature_menu_button(parent: VBoxContainer, value: String, primary: bool)
 	return button
 
 func _signature_menu_click() -> void:
-	var audio := AudioStreamPlayer.new()
-	var wave := AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = 22050
-	var samples := PackedByteArray()
-	samples.resize(1764*2)
-	for i in range(1764):
-		var t := float(i)/22050.0
-		var sample := int(sin(TAU*660.0*t)*exp(-t*65.0)*4500.0)
-		samples.encode_s16(i*2,sample)
-	wave.data = samples
-	audio.stream = wave
-	audio.volume_db = -10
-	add_child(audio)
-	audio.finished.connect(audio.queue_free)
-	audio.play()
+	if effects_level == 0:
+		return
+	if not is_instance_valid(menu_click):
+		menu_click = AudioStreamPlayer.new()
+		menu_click.stream = load("res://audio/menu_click.wav")
+		add_child(menu_click)
+	menu_click.volume_db = _audio_db(effects_level) - 5.0
+	menu_click.play()
+
+func _audio_db(level: int) -> float:
+	return linear_to_db(float(maxi(level, 1)) / 100.0)
+
+func _load_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(AUDIO_SETTINGS_PATH) != OK:
+		return
+	var music = cfg.get_value("audio", "music", 70)
+	var effects = cfg.get_value("audio", "effects", 85)
+	var enabled = cfg.get_value("audio", "music_enabled", true)
+	music_level = clampi(music, 0, 100) if music is int else 70
+	effects_level = clampi(effects, 0, 100) if effects is int else 85
+	menu_music = enabled if enabled is bool else true
+
+func _save_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", music_level)
+	cfg.set_value("audio", "effects", effects_level)
+	cfg.set_value("audio", "music_enabled", menu_music)
+	if cfg.save(AUDIO_SETTINGS_PATH) != OK:
+		push_warning("Macera ses ayarları kaydedilemedi")
+
+func _apply_audio_settings() -> void:
+	if is_instance_valid(adventure_music):
+		adventure_music.volume_db = _audio_db(music_level)
+		if menu_music and music_level > 0:
+			if not adventure_music.playing:
+				adventure_music.play()
+		elif adventure_music.playing:
+			adventure_music.stop()
+	if is_instance_valid(reward_sound):
+		reward_sound.volume_db = _audio_db(effects_level)
+		if effects_level == 0:
+			reward_sound.stop()
+	if is_instance_valid(menu_click):
+		menu_click.volume_db = _audio_db(effects_level) - 5.0
+		if effects_level == 0:
+			menu_click.stop()
+
+func _settings_slider(parent: VBoxContainer, label: String, value: int, change: Callable) -> HSlider:
+	var caption := Label.new()
+	caption.text = "%s: %d%%" % [label, value]
+	parent.add_child(caption)
+	var slider := HSlider.new()
+	slider.max_value = 100
+	slider.step = 1
+	slider.value = value
+	slider.custom_minimum_size = Vector2(360,32)
+	slider.value_changed.connect(func(new_value):
+		caption.text = "%s: %d%%" % [label, int(new_value)]
+		change.call(int(new_value))
+		_apply_audio_settings()
+	)
+	parent.add_child(slider)
+	return slider
+
 
 func _new_adventure():
 	lesson_index = 0
@@ -633,33 +684,18 @@ func _menu_settings():
 	music_toggle.button_pressed = menu_music
 	music_toggle.toggled.connect(func(enabled):
 		menu_music = enabled
-		if not is_instance_valid(adventure_music):
-			return
-		if enabled:
-			adventure_music.play()
-		else:
-			adventure_music.stop()
+		_apply_audio_settings()
 	)
 	settings.add_child(music_toggle)
-	var volume_label := Label.new()
-	volume_label.text = "Müzik seviyesi"
-	settings.add_child(volume_label)
-	var volume := HSlider.new()
-	volume.min_value = 0
-	volume.max_value = 100
-	volume.step = 1
-	volume.value = db_to_linear(menu_volume_db)*100.0
-	volume.custom_minimum_size = Vector2(360,36)
-	volume.value_changed.connect(func(value):
-		menu_volume_db = linear_to_db(maxf(value/100.0,0.001))
-		if is_instance_valid(adventure_music):
-			adventure_music.volume_db = menu_volume_db
-	)
-	settings.add_child(volume)
+	_settings_slider(settings, "Müzik seviyesi", music_level, func(value): music_level = value)
+	_settings_slider(settings, "Ödül ve düğme sesleri", effects_level, func(value): effects_level = value)
 	add_child(dialog)
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(560,360))
+	var close := func():
+		_save_audio_settings()
+		dialog.queue_free()
+	dialog.confirmed.connect(close)
+	dialog.canceled.connect(close)
+	dialog.popup_centered(Vector2i(560,400))
 
 func _setup_adventure_hud(hud: CanvasLayer):
 	var back = Button.new()
@@ -2141,23 +2177,13 @@ func _style_game_controls(root: Node):
 
 func _setup_reward_sound():
 	reward_sound = AudioStreamPlayer.new()
+	reward_sound.stream = load("res://audio/reward.wav")
 	add_child(reward_sound)
-	var wav = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = 22050
-	var data = PackedByteArray()
-	var count = 11025
-	data.resize(count*2)
-	for i in range(count):
-		var t = float(i)/22050.0
-		var frequency = 523.25 if t < 0.15 else (659.25 if t < 0.3 else 783.99)
-		var envelope = minf(1.0,fmod(t,0.15)*100.0)*maxf(0.0,1.0-t*2.0)
-		data.encode_s16(i*2,int(sin(TAU*frequency*t)*envelope*14000.0))
-	wav.data = data
-	reward_sound.stream = wav
+	reward_sound.volume_db = _audio_db(effects_level)
+
 
 func _play_reward_sound():
-	if is_instance_valid(reward_sound):
+	if effects_level > 0 and is_instance_valid(reward_sound):
 		reward_sound.play()
 
 func _show_world_reward():
@@ -2302,31 +2328,12 @@ func _finish_challenge(correct: bool, explanation: String):
 
 func _setup_adventure_music():
 	adventure_music = AudioStreamPlayer.new()
-	add_child(adventure_music)
-	var wav = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = 22050
-	var melody = [261.63,329.63,392.0,440.0,392.0,329.63,293.66,329.63,349.23,440.0,523.25,440.0,392.0,349.23,329.63,293.66]
-	var bass = [130.81,110.0,87.31,98.0]
-	var count = 22050*8
-	var data = PackedByteArray()
-	data.resize(count*2)
-	for i in range(count):
-		var t = float(i)/22050.0
-		var beat = int(t*2.0)
-		var phase = fmod(t,0.5)
-		var envelope = minf(phase*40.0,1.0)*maxf(0.0,1.0-phase*2.0)
-		var note: float = melody[beat%16]
-		var root: float = bass[int(beat/4.0)%4]
-		var sample = (sin(TAU*note*phase)*0.7+sin(TAU*note*2.0*phase)*0.12)*envelope
-		sample += sin(TAU*root*t)*0.16*minf(1.0,fmod(t,2.0)*12.0)*minf(1.0,(2.0-fmod(t,2.0))*12.0)
-		data.encode_s16(i*2,int(sample*10000.0))
-	wav.data = data
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = count
+	var wav := (load("res://audio/neighborhood.ogg") as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	wav.loop = true
 	adventure_music.stream = wav
-	adventure_music.volume_db = -8.0
-	adventure_music.play()
+	add_child(adventure_music)
+	_apply_audio_settings()
+
 
 func _forest_mesh(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
 	var item = MeshInstance3D.new()
