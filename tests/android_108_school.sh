@@ -238,12 +238,29 @@ crop.resize((crop.width*2,crop.height*2)).save(p+"-mission.png")
 PY
   tesseract "$1-mission.png" stdout --psm 6 2>/dev/null | tee "$1-mission.txt" | sed -nE 's/.*[^0-9]([0-9]{1,2})[[:space:]]*m.*/\1/p' | head -1
 }
+school_action_visible() {
+python3 - "$1" <<'PYACTION'
+from PIL import Image
+import sys
+src=Image.open(sys.argv[1]+".png").convert("L")
+w,h=src.size
+s=min(w/1280,h/720)
+l,t=(w-1280*s)/2,(h-720*s)/2
+crop=src.crop(tuple(int(v) for v in (l+753*s,t+648*s,l+920*s,t+679*s)))
+crop.resize((crop.width*3,crop.height*3)).point(lambda x: 0 if x>160 else 255).save(sys.argv[1]+"-action.png")
+PYACTION
+tesseract "$1-action.png" stdout --psm 7 2>/dev/null | tee "$1-action.txt" | grep -Ei 'Derse'
+}
 progress="$(school_distance school-guide)"
 grep -Eiq 'okula' school-guide-mission.txt
+arrival=""
 for step in $(seq 1 34); do
   progress="$(school_distance "school-walk-${step}")"
   echo "SCHOOL_DISTANCE=${progress:-unreadable}"
-  if [[ "$progress" =~ ^[0-2]$ ]]; then break; fi
+  if [[ "$progress" =~ ^[0-4]$ ]] && school_action_visible "school-walk-${step}"; then
+    arrival="school-walk-${step}"
+    break
+  fi
   ms=650
   if [[ "$progress" =~ ^[0-9]+$ ]]; then
     # Longer drags outside the entrance, then short steps to stay in range.
@@ -254,18 +271,13 @@ for step in $(seq 1 34); do
   adb shell input swipe "$walk_x" "$walk_top" "$walk_x" "$walk_bottom" "$ms"
   sleep 1
 done
-[[ "$progress" =~ ^[0-2]$ ]]
-adb exec-out screencap -p > school-arrival.png
-python3 - <<'PYACTION'
-from PIL import Image
-src=Image.open("school-arrival.png").convert("L")
-w,h=src.size
-s=min(w/1280,h/720)
-l,t=(w-1280*s)/2,(h-720*s)/2
-crop=src.crop(tuple(int(v) for v in (l+753*s,t+648*s,l+920*s,t+679*s)))
-crop.resize((crop.width*3,crop.height*3)).point(lambda x: 0 if x>160 else 255).save("school-action.png")
-PYACTION
-tesseract school-action.png stdout --psm 7 2>/dev/null | tee school-action.txt | grep -Ei 'Derse'
+if [[ -z "$arrival" ]]; then
+  echo "The visible Derse başla button was not reached" >&2
+  exit 1
+fi
+cp "$arrival.png" school-arrival.png
+cp "$arrival-action.png" school-action.png
+cp "$arrival-action.txt" school-action.txt
 tap_game 811 664
 tap_dialog_phrase() {
   local stem="$1" pattern="$2" top="$3" bottom="$4"

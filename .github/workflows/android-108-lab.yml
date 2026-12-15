@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [fresh, upgrade]
+        mode: [fresh, upgrade, timing]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -75,6 +75,7 @@ jobs:
           python3 -c 'import PIL' || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil; }
           if [[ "${{ matrix.mode }}" == fresh ]]; then
             bash tests/android_108_school.sh android-lab fresh
+          elif [[ "${{ matrix.mode }}" == timing ]]; then
             bash tests/android_108_timing.sh android-lab fresh
           else
             bash tests/android_108_upgrade.sh android-lab upgrade
