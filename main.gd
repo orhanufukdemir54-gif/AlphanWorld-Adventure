@@ -57,6 +57,10 @@ var sprint := false
 var start := Vector2.ZERO
 var cat: Node3D
 var hero_animation: AnimationPlayer
+var hero_clips: Dictionary = {}
+var hero_motion := &""
+var run_control: Button
+var measured_speed := 0.0
 var hero_model: Node3D
 var hero_rig: Skeleton3D
 var gait_bones: Dictionary = {}
@@ -869,7 +873,7 @@ func _person(parent: Node3D, tint: Color):
 					model.rotation.y = PI
 					hero_model = model
 					hero_animation = model.find_child("AnimationPlayer",true,false) as AnimationPlayer
-					_bind_gait(model)
+					_bind_hero_motion(model)
 					print("ALPHAN_MODEL_READY")
 				return
 	_person_placeholder(parent,tint)
@@ -1438,7 +1442,8 @@ func _physics_process(delta):
 		walk_time += delta*12
 	else:
 		walk_time = 0
-	_update_hero_animation(Vector2(hero.velocity.x,hero.velocity.z).length()/maxf(speed,1.0), speed, delta)
+	var actual := hero.get_real_velocity()
+	_update_hero_animation(Vector2(actual.x,actual.z).length(), speed, delta)
 	for i in range(limbs.size()):
 		limbs[i].rotation.x = lerpf(limbs[i].rotation.x,sin(walk_time + i*PI)*0.45*movement.length(),1.0-exp(-delta*12.0))
 	hero.position.x = clampf(hero.position.x,-27,27)
@@ -1694,8 +1699,10 @@ func _setup_mobile_controls(hud: CanvasLayer):
 	run_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	run_button.position += Vector2(-235,-100)
 	run_button.size = Vector2(80,80)
-	run_button.button_down.connect(func(): sprint = true)
-	run_button.button_up.connect(func(): sprint = false)
+	run_control = run_button
+	run_button.toggle_mode = true
+	run_button.tooltip_text = "Koşu modunu aç veya kapat"
+	run_button.toggled.connect(_set_sprint)
 	var zoom = Button.new()
 	root.add_child(zoom)
 	zoom.text = "Kamera"
@@ -1855,30 +1862,48 @@ func _apply_world_atmosphere(index: int):
 	env.fog_density = 0.012
 	daylight.light_color = Color(0.75,0.85,1.0) if index == 3 else Color.WHITE
 
-func _update_hero_animation(amount: float, speed: float, delta: float):
-	if not is_instance_valid(hero_model):
-		return
-	gait_blend = lerpf(gait_blend,clampf(amount,0.0,1.0),1.0-exp(-delta*9.0))
-	hero_idle_phase = fposmod(hero_idle_phase + delta*2.2,TAU)
-	var desired = "idle"
-	if not hero.is_on_floor():
-		desired = "jump"
-	elif amount > 0.1:
-		desired = "run" if speed > 6.0 else "walk"
+func _bind_hero_motion(model: Node3D) -> void:
+	hero_clips.clear()
 	if is_instance_valid(hero_animation):
 		for clip in hero_animation.get_animation_list():
-			if desired in clip.to_lower():
-				if hero_animation.current_animation != clip or (not hero_animation.is_playing() and desired != "jump"):
-					hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if desired == "jump" else Animation.LOOP_LINEAR
-					hero_animation.play(clip,0.25)
-				hero_animation.speed_scale = clampf(gait_blend * speed / 4.0, 0.65, 1.8) if desired in ["walk","run"] else 1.0
-				hero_model.position.y = -0.9
-				return
-	if is_instance_valid(hero_animation):
+			var state := StringName(String(clip).get_file().to_lower())
+			if state in [&"idle", &"walk", &"run", &"jump"]:
+				hero_clips[state] = clip
+				hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if state == &"jump" else Animation.LOOP_LINEAR
+	# Alphan's GLB animates mesh joints through node tracks; it has no skin skeleton.
+	if hero_clips.has(&"walk") and hero_clips.has(&"run"):
+		print("ALPHAN_MOTION_TRACKS_READY ", hero_clips)
+	else:
+		_bind_gait(model)
+
+func _update_hero_animation(actual_speed: float, speed_limit: float, delta: float):
+	if not is_instance_valid(hero_model):
+		return
+	var amount := clampf(actual_speed / maxf(speed_limit, 1.0), 0.0, 1.0)
+	gait_blend = lerpf(gait_blend, amount, 1.0 - exp(-delta * 9.0))
+	measured_speed = lerpf(measured_speed, actual_speed, 1.0 - exp(-delta * 12.0))
+	hero_idle_phase = fposmod(hero_idle_phase + delta * 2.2, TAU)
+	var desired := &"idle"
+	if not hero.is_on_floor():
+		desired = &"jump"
+	elif actual_speed > (0.18 if hero_motion in [&"walk", &"run"] else 0.36):
+		desired = &"run" if speed_limit > 6.0 and measured_speed > (4.8 if hero_motion == &"run" else 5.6) else &"walk"
+	var clip: StringName = hero_clips.get(desired, &"")
+	if not clip.is_empty() and is_instance_valid(hero_animation):
+		if hero_motion != desired:
+			hero_animation.play(clip, 0.12 if desired == &"jump" else 0.20)
+			print("ALPHAN_MOTION ", desired, " speed=", snappedf(actual_speed, 0.1))
+		# The run clip already has a shorter native cycle than the walk clip.
+		hero_animation.speed_scale = clampf(measured_speed / (8.5 if desired == &"run" else 4.8), 0.30, 1.45) if desired in [&"walk", &"run"] else 1.0
+		hero_motion = desired
+		hero_model.position.y = -0.9
+		return
+	if is_instance_valid(hero_animation) and hero_animation.is_playing():
 		hero_animation.stop()
-	var bob := (sin(gait_phase*2.0)*0.035*gait_blend + sin(hero_idle_phase)*0.012*(1.0-gait_blend)) if hero.is_on_floor() else 0.0
+	hero_motion = desired
+	var bob := (sin(gait_phase * 2.0) * 0.035 * gait_blend + sin(hero_idle_phase) * 0.012 * (1.0 - gait_blend)) if hero.is_on_floor() else 0.0
 	hero_model.position.y = -0.9 + bob
-	_pose_gait(gait_blend, speed, delta)
+	_pose_gait(gait_blend, speed_limit, delta)
 
 func _bind_gait(model: Node3D):
 	for node in model.find_children("*", "Skeleton3D", true, false):
@@ -4195,7 +4220,15 @@ func _gameplay_blocked() -> bool:
 			return true
 	return false
 
+func _set_sprint(enabled: bool) -> void:
+	sprint = enabled
+	if is_instance_valid(run_control):
+		run_control.set_pressed_no_signal(enabled)
+		run_control.text = "Yürü" if enabled else "Koş"
+
 func _reset_gameplay_input() -> void:
+	if sprint:
+		_set_sprint(false)
 	axis = Vector2.ZERO
 	finger = -1
 	camera_finger = -1
