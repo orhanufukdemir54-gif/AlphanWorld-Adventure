@@ -72,46 +72,50 @@ assert Image.open(sys.argv[1]).size == (1280,720)
 SIZE
   layer="$(adb shell dumpsys SurfaceFlinger --list | tr -d '\r' | grep -F "$pkg" | grep -F SurfaceView | tail -1 || true)"
   if [[ -n "$layer" ]]; then adb shell "dumpsys SurfaceFlinger --latency-clear '$layer'" || true; fi
-  # Do timing-sensitive input without extra encoder load; keep screenshots and pose log.
-  # Short first leg leaves a clear stretch between home and the school approach.
-  adb shell input swipe 95 618 95 700 950
+  hold_stick() {
+    # Send DOWN and full-deflection MOVE separately. A standard adb swipe
+    # interpolates across the whole duration and never holds the outer edge.
+    local y="$1" pause="$2"
+    adb shell "input touchscreen motionevent DOWN 95 604; input touchscreen motionevent MOVE 95 $y; sleep $pause; input touchscreen motionevent UP 95 $y"
+  }
+  adb shell input swipe 95 420 95 690 1200
   sleep 2
   adb shell input tap 1085 649
   sleep 3
   adb exec-out screencap -p > "$version-motion-run-mode.png"
-  if [[ "$version" == after ]]; then
-    python3 - <<'OCR'
+  python3 - "$version" <<'OCR'
 from PIL import Image
-im=Image.open('after-motion-run-mode.png').convert('L').crop((1057,632,1124,667))
-im.resize((im.width*4,im.height*4)).point(lambda p: 0 if p>152 else 255).save('after-motion-run-label.png')
+import sys
+version=sys.argv[1]
+im=Image.open(version+'-motion-run-mode.png').convert('L').crop((1057,632,1124,667))
+im.resize((im.width*4,im.height*4)).point(lambda p: 0 if p>152 else 255).save(version+'-motion-run-label.png')
 OCR
-    tesseract after-motion-run-label.png stdout --psm 7 2>/dev/null | tee after-motion-run-label.txt | grep -Ei 'Y.r.'
+  tesseract "$version-motion-run-label.png" stdout --psm 7 2>/dev/null | tee "$version-motion-run-label.txt" | grep -Ei 'Y.r.'
+  hold_stick 714 2.5
+  sleep 2
+  adb logcat -d -s godot:I > "$version-motion-log.txt"
+  if ! grep -q 'ALPHAN_MOTION run speed=' "$version-motion-log.txt"; then
+    adb shell input swipe 95 420 95 700 2600
+    sleep 2
+    adb logcat -d -s godot:I > "$version-motion-log.txt"
+    if ! grep -q 'ALPHAN_MOTION run speed=' "$version-motion-log.txt"; then
+      hold_stick 475 2.5
+      sleep 2
+    fi
   fi
-  # Exercise both directions if the first leg happens to stop near a fixture.
-  for try in 1 2 3; do
-    adb shell input swipe 95 618 95 700 1500
-    sleep 2
-    adb logcat -d -s godot:I > "$version-motion-log.txt"
-    if grep -q 'ALPHAN_MOTION run speed=' "$version-motion-log.txt"; then break; fi
-    adb shell input swipe 95 618 95 507 1100
-    sleep 2
-    adb logcat -d -s godot:I > "$version-motion-log.txt"
-    if grep -q 'ALPHAN_MOTION run speed=' "$version-motion-log.txt"; then break; fi
-  done
   adb exec-out screencap -p > "$version-motion-finished.png"
   adb logcat -d -s godot:I > "$version-motion-log.txt"
-  if [[ "$version" == after ]]; then
-    python3 - <<'POSE'
+  python3 - "$version" <<'POSE'
 import re
 from pathlib import Path
-s=Path('after-motion-log.txt').read_text()
+import sys
+s=Path(sys.argv[1]+'-motion-log.txt').read_text()
 poses=re.findall(r'ALPHAN_MOTION (idle|walk|run|jump) speed=([0-9.]+)',s)
 assert 'ALPHAN_MOTION_TRACKS_READY' in s, s
 w=next((i for i,(p,_) in enumerate(poses) if p=='walk'),-1)
 r=next((i for i,(p,v) in enumerate(poses) if p=='run' and float(v)>5.5 and i>w),-1)
 assert 0 <= w < r and any(p=='idle' for p,_ in poses[r+1:]), poses
-print('ANDROID_ONE_TOUCH_WALK_RUN_IDLE_OK',poses)
+print('ANDROID_ONE_TOUCH_WALK_RUN_IDLE_OK',sys.argv[1],poses)
 POSE
-  fi
   if [[ -n "$layer" ]]; then adb shell "dumpsys SurfaceFlinger --latency '$layer'" > "$version-surface-timing.txt" || true; fi
 done
