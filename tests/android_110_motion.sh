@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "${1:?APK directory required}"
+mode="${2:?fresh or upgrade}"
+[[ "$mode" == fresh || "$mode" == upgrade ]]
+pkg=com.alphanworld.adventure
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+abi="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+[[ ",$abi," == *,arm64-v8a,* || ",$abi," == *,armeabi-v7a,* ]]
+find_primary() {
+  local evidence="$1" budget="$2" begin=$SECONDS
+  while (( SECONDS - begin < budget )); do
+    adb exec-out screencap -p > "$evidence.png"
+    if python3 - "$evidence.png" <<'PYIMG'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+w, h = im.size
+pixels = im.load()
+# The highlighted button is the only large gold rectangle in the right
+# column. Detect the clickable body, independent of OCR contrast/polarity.
+rows = []
+for y in range(h // 5, (3*h) // 5, 2):
+    xs = [x for x in range(w*55//100, w*96//100, 2)
+          if (lambda rgb: all(abs(a-b) <= 7 for a,b in zip(rgb,(216,177,108))))(pixels[x,y])]
+    if len(xs) >= w*9//100:
+        rows.append((xs[0], xs[-1], y))
+from itertools import groupby
+segments = [[pair[1] for pair in group] for _, group in
+            groupby(enumerate(rows), key=lambda pair: pair[1][2] - 2*pair[0])]
+rows = max(segments, key=len, default=[])
+if len(rows) < h//35 or rows[-1][2] - rows[0][2] > h//7:
+    sys.exit(1)
+left, right = min(r[0] for r in rows), max(r[1] for r in rows)
+top, bottom = rows[0][2], rows[-1][2]
+im.crop((left+24,top+4,right-24,bottom-4)).save(sys.argv[1][:-4] + "-button.png")
+print((left + right)//2, (top + bottom)//2)
+PYIMG
+    then return; fi
+    sleep 2
+  done
+  echo "Highlighted menu action not seen within ${budget}s" >&2
+  return 1
+}
+
+
+adb shell wm size 720x1280
+adb shell wm density 240
+for version in before after; do
+  adb uninstall "$pkg" || true
+  adb install "$version.apk" | grep -Fx Success
+  component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -1)"
+  [[ "$component" == "$pkg/"* ]]
+  adb logcat -c
+  adb shell am start -W -n "$component" | tee "$version-motion-launch.log"
+  find_primary "$version-motion-title" 150 > "$version-motion-position.txt"
+  read -r x y < "$version-motion-position.txt"
+  adb shell input tap "$x" "$y"
+  deadline=$((SECONDS+150))
+  while ((SECONDS < deadline)); do
+    adb logcat -d -s godot:I > "$version-motion-log.txt"
+    if grep -q ADVENTURE_WORLD_READY "$version-motion-log.txt"; then break; fi
+    sleep 2
+  done
+  grep -q ADVENTURE_WORLD_READY "$version-motion-log.txt"
+  sleep 3
+  adb exec-out screencap -p > "$version-motion-idle.png"
+  python3 - "$version-motion-idle.png" <<'SIZE'
+import sys
+from PIL import Image
+assert Image.open(sys.argv[1]).size == (1280,720)
+SIZE
+  layer="$(adb shell dumpsys SurfaceFlinger --list | tr -d '\r' | grep -F "$pkg" | grep -F SurfaceView | tail -1 || true)"
+  if [[ -n "$layer" ]]; then adb shell "dumpsys SurfaceFlinger --latency-clear '$layer'" || true; fi
+  adb shell screenrecord --size 960x540 --bit-rate 3000000 --time-limit 35 "/sdcard/$version-motion.mp4" > "$version-motion-record.log" 2>&1 &
+  rec=$!
+  sleep 2
+  adb shell input swipe 95 532 95 695 2600
+  sleep 2
+  adb shell input tap 1085 649
+  sleep 2
+  adb exec-out screencap -p > "$version-motion-run-mode.png"
+  if [[ "$version" == after ]]; then
+    python3 - <<'OCR'
+from PIL import Image
+im=Image.open('after-motion-run-mode.png').convert('L').crop((1057,632,1124,667))
+im.resize((im.width*4,im.height*4)).point(lambda p: 0 if p>152 else 255).save('after-motion-run-label.png')
+OCR
+    tesseract after-motion-run-label.png stdout --psm 7 2>/dev/null | tee after-motion-run-label.txt | grep -Ei 'Y.r.'
+  fi
+  adb shell input swipe 95 532 95 695 2500
+  sleep 2
+  adb shell input tap 1085 649
+  sleep 2
+  adb exec-out screencap -p > "$version-motion-finished.png"
+  adb logcat -d -s godot:I > "$version-motion-log.txt"
+  if [[ "$version" == after ]]; then
+    python3 - <<'POSE'
+import re
+from pathlib import Path
+s=Path('after-motion-log.txt').read_text()
+poses=re.findall(r'ALPHAN_MOTION (idle|walk|run|jump) speed=([0-9.]+)',s)
+assert 'ALPHAN_MOTION_TRACKS_READY' in s, s
+w=next(i for i,(p,_) in enumerate(poses) if p=='walk')
+r=next(i for i,(p,_) in enumerate(poses) if p=='run' and i>w)
+assert float(poses[r][1])>5.5
+assert any(p=='idle' for p,_ in poses[r+1:]), poses
+print('ANDROID_ONE_TOUCH_WALK_RUN_IDLE_OK',poses)
+POSE
+  fi
+  if [[ -n "$layer" ]]; then adb shell "dumpsys SurfaceFlinger --latency '$layer'" > "$version-surface-timing.txt" || true; fi
+  wait "$rec"
+  adb pull "/sdcard/$version-motion.mp4" "$version-motion.mp4"
+  test -s "$version-motion.mp4"
+done
