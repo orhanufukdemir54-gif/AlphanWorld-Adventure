@@ -1268,15 +1268,27 @@ func _detail_neighborhood():
 	grass.multimesh = instances
 	add_child(grass)
 func _build_school():
-	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color("#b6b0a4"))
+	# Visual-only wayfinding: keep the existing physics, entrance and mission target.
+	var entry := _room_prop(Vector3(0,0.165,13.8),Vector3(2.82,0.02,7.45),Color("#537776"))
+	entry.name = "SchoolApproach"
+	entry.material_override = _home_surface("plaster",Color("#537776"))
+	# Twin inlays frame the clear central walking lane without stepping stones.
+	for x in [-1.25,1.25]:
+		_room_prop(Vector3(x,0.178,13.8),Vector3(0.055,0.004,7.26),Color("#c6bb97"))
+	var portal := _room_prop(Vector3(0,3.4,17.56),Vector3(6.2,0.52,0.46),Color("#234b50"))
+	portal.name = "SchoolPortal"
+	for x in [-2.94,2.94]:
+		_room_prop(Vector3(x,1.64,17.44),Vector3(0.20,3.15,0.35),Color("#315c5e"))
+	_room_prop(Vector3(0,3.64,17.28),Vector3(6.16,0.08,0.10),Color("#c8b173"))
+	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color("#838d87"))
 	# Open-front classroom with walkable entrance instead of a solid building.
-	_box(Vector3(0,1.6,23),Vector3(12,3.2,0.25),Color("#e4d6b9"))
+	_box(Vector3(0,1.6,23),Vector3(12,3.2,0.25),Color("#bcb8a8"))
 	for x in [-6.0,6.0]:
-		_box(Vector3(x,1.6,20.3),Vector3(0.25,3.2,5.5),Color("#e4d6b9"))
+		_box(Vector3(x,1.6,20.3),Vector3(0.25,3.2,5.5),Color("#bcb8a8"))
 	for x in [-4.5,4.5]:
-		_box(Vector3(x,1.6,17.6),Vector3(3,3.2,0.25),Color("#e4d6b9"))
+		_box(Vector3(x,1.6,17.6),Vector3(3,3.2,0.25),Color("#bcb8a8"))
 		_room_prop(Vector3(x,1.9,17.44),Vector3(1.8,1.2,0.08),Color("#7596ac"))
-		_room_prop(Vector3(x,1.9,17.38),Vector3(0.06,1.2,0.04),Color.WHITE)
+		_room_prop(Vector3(x,1.9,17.38),Vector3(0.06,1.2,0.04),Color("#c6cfd0"))
 	var floor := _room_prop(Vector3(0,0.12,20.3),Vector3(11.7,0.08,5.4),Color.WHITE)
 	floor.material_override = _home_surface("wood",Color("#c1a17d"))
 	_room_prop(Vector3(0,2.0,22.82),Vector3(3.5,1.25,0.08),Color("#285348"))
@@ -1308,13 +1320,16 @@ func _build_school():
 	sign.font_size = 64
 	sign.pixel_size = 0.005
 	add_child(sign)
-	school_wayfinding_signs.assign([sign, learning_sign])
-	sign.position = Vector3(0,3.5,17.3)
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	school_wayfinding_signs.assign([learning_sign])
+	sign.position = Vector3(0,3.40,17.30)
+	sign.rotation.y = PI
+	sign.modulate = Color("#fff2d0")
+	sign.outline_size = 0
+	sign.name = "SchoolEntranceSign"
 	for x in [-5.0,5.0]:
-		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color("#89674b"))
+		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color("#716458"))
 		for i in range(5):
-			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color("#38783e"))
+			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color("#4f745c"))
 
 func _build_park():
 	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
@@ -1330,12 +1345,14 @@ func _build_park():
 	sign.position = Vector3(12,2.5,6)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 func _build_landmarks():
-	_box(Vector3(0,0.05,0), Vector3(3,0.1,45), Color.SANDY_BROWN)
+	var lane := _room_prop(Vector3(0,0.05,0),Vector3(3,0.1,45),Color("#ad906c"))
+	lane.name = "NeighborhoodWalk"
+	lane.material_override = _home_surface("plaster",Color("#ad906c"))
 	for i in range(6):
 		var x = -8.0 if i % 2 == 0 else 8.0
 		var z = -12.0 + i * 4.0
-		_box(Vector3(x,1.5,z), Vector3(4,3,4), Color.BISQUE)
-		_box(Vector3(x,3.2,z), Vector3(4.5,0.5,4.5), Color.FIREBRICK)
+		_box(Vector3(x,1.5,z), Vector3(4,3,4), Color("#c4ac91"))
+		_box(Vector3(x,3.2,z), Vector3(4.5,0.5,4.5), Color("#7e453c"))
 	for i in range(10):
 		var x = -14.0 if i % 2 == 0 else 14.0
 		var z = -18.0 + i * 4.0

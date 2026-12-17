@@ -59,6 +59,18 @@ func _check() -> void:
 		push_error("Audio settings did not survive reload")
 		quit(1)
 		return
+	for part_name in ["NeighborhoodWalk", "SchoolApproach", "SchoolPortal"]:
+		var detail := game.get_node_or_null(part_name) as MeshInstance3D
+		if detail == null or detail.get_child_count() != 0:
+			push_error("Wayfinding surface must be visible without introducing collision: " + part_name)
+			quit(1)
+			return
+	var entrance := game.get_node_or_null("SchoolEntranceSign") as Label3D
+	if entrance == null or entrance.text != "FATİH İLKOKULU" or not is_equal_approx(entrance.rotation.y, PI):
+		push_error("School name must face the approach")
+		quit(1)
+		return
+	print("ADVENTURE_WAYFINDING_OK")
 	print("ADVENTURE_AUDIO_REGRESSION_OK")
 	await process_frame
 	game._layout_hud_controls()
