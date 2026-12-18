@@ -181,9 +181,9 @@ im=Image.open("dialog-state.png").convert("RGB")
 w,h=im.size
 s=min(w/1280,h/720)
 l,t=(w-1280*s)/2,(h-720*s)/2
-box=tuple(int(v) for v in (l+323*s,t+476*s,l+483*s,t+522*s))
+box=tuple(int(v) for v in (l+328*s,t+487*s,l+480*s,t+514*s))
 crop=im.crop(box)
-crop.resize((crop.width*3,crop.height*3)).save("dialog-close.png")
+crop.convert("L").resize((crop.width*3,crop.height*3)).point(lambda p: 0 if p>165 else 255).save("dialog-close.png")
 PYDIALOG
   tesseract dialog-close.png stdout --psm 7 2>/dev/null
 }
@@ -233,8 +233,8 @@ im=Image.open(p+".png").convert("RGB")
 w,h=im.size
 s=min(w/1280,h/720)
 l,t=(w-1280*s)/2,(h-720*s)/2
-crop=im.crop(tuple(int(v) for v in (l+30*s,t+149*s,l+288*s,t+231*s)))
-crop.resize((crop.width*3,crop.height*3)).save(p+"-mission.png")
+crop=im.crop(tuple(int(v) for v in (l+29*s,t+151*s,l+285*s,t+208*s)))
+crop.convert("L").resize((crop.width*3,crop.height*3)).point(lambda p: 0 if p>155 else 255).save(p+"-mission.png")
 PY
   tesseract "$1-mission.png" stdout --psm 6 2>/dev/null | tee "$1-mission.txt" | sed -nE 's/.*[^0-9]([0-9]{1,2})[[:space:]]*m.*/\1/p' | head -1
 }
