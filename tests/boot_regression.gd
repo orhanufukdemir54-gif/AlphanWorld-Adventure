@@ -96,7 +96,7 @@ func _check() -> void:
 	var navigation: Button = game.hud_controls["Eve dön"]
 	navigation.pressed.emit()
 	game._update_mission()
-	if not game._is_at_home() or navigation.text != "Mahalleye çık" or not game.mission_label.text.contains("Konuş"):
+	if not game._is_at_home() or navigation.text != "Mahalleye çık" or not game.mission_label.text.contains("Ailenle konuş"):
 		push_error("Home navigation must bring Alphan close enough to talk")
 		quit(1)
 		return
@@ -142,6 +142,20 @@ func _check() -> void:
 		push_error("School entrance must show the lesson action without blocking the view")
 		quit(1)
 		return
+	await process_frame
+	var card := game.mission_label.get_parent() as Panel
+	if card.size.y > 82.0 or not safe.encloses(card.get_global_rect()) or card.mouse_filter != Control.MOUSE_FILTER_IGNORE or not game.mission_label.text.contains("Derse başla"):
+		push_error("Lesson guidance must remain legible, compact and pass through touch: %s | %s | filter=%s | %s" % [card.get_global_rect(), safe, card.mouse_filter, game.mission_label.text])
+		quit(1)
+		return
+	var font: Font = game.mission_label.get_theme_font("font")
+	var font_size: int = game.mission_label.get_theme_font_size("font_size")
+	for line in ["Eve dön · Aileni bul", "Ailenle konuş", "Okula git · Mahalleye çık", "Okula git · sağ alta çek", "Okula git · sol üste çek", "Derse başla’ya dokun", "Mahalleyi özgürce keşfet.", "MACERA TAMAMLANDI!"] + game.world_tasks:
+		if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > game.mission_label.size.x:
+			push_error("Compact mission text would be clipped: " + line)
+			quit(1)
+			return
+	print("ADVENTURE_COMPACT_MISSION_OK")
 	var lesson_button: Button = game.hud_controls["Konuş"]
 	if not safe.encloses(lesson_button.get_global_rect()) or lesson_button.get_global_rect().intersects(game.hud_controls["Bıdık"].get_global_rect()):
 		push_error("Lesson action must fit the HUD")

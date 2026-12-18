@@ -29,7 +29,7 @@ var reward_dialog: AcceptDialog
 var reward_sound: AudioStreamPlayer
 var adventure_music: AudioStreamPlayer
 var world_completed: Array[int] = []
-var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
+var world_tasks := ["", "Ormanın ışıklarını bul", "Çöl taşlarını topla", "Ay kristallerini keşfet", "Yıldızları topla", "Deney parçalarını bul", "Kelime yıldızlarını bul", "Tohumları topla", "Hikâye parçalarını bul"]
 var world_zone: Node3D
 var forest_animals: Array[Node3D] = []
 var forest_clock := 0.0
@@ -716,7 +716,7 @@ func _setup_adventure_hud(hud: CanvasLayer):
 	status.add_theme_constant_override("outline_size",8)
 	world_info.add_theme_color_override("font_outline_color",Color.BLACK)
 	world_info.add_theme_constant_override("outline_size",7)
-	var panel = PanelContainer.new()
+	var panel = Panel.new()
 	panel.position = Vector2(24,170)
 	panel.custom_minimum_size = Vector2(440,96)
 	var style = StyleBoxFlat.new()
@@ -784,6 +784,10 @@ func _update_school_controls() -> void:
 		var caption := "Derse başla" if near_school else "Konuş"
 		if action.text != caption:
 			action.text = caption
+			if near_school:
+				action.add_theme_color_override("font_color",Color("#ffdf8c"))
+			else:
+				action.remove_theme_color_override("font_color")
 			_layout_hud_controls()
 	var show_signs := world_index == 0 and hero.position.distance_to(SCHOOL_TARGET) > 6.0
 	for sign in school_wayfinding_signs:
@@ -801,17 +805,17 @@ func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
 	var target_at := mother.position
 	var has_target := true
-	var task := "Eve dön, aileni bul."
+	var task := "Eve dön · Aileni bul"
 	if family_visits > 0:
 		target_at = SCHOOL_TARGET
 		if _school_entry_available():
-			task = "Okula yaklaştın.\nDerse başla’ya dokun."
+			task = "Derse başla’ya dokun"
 		elif _is_at_home():
-			task = "Okula git.\nÖnce mahalleye çık."
+			task = "Okula git · Mahalleye çık"
 		else:
-			task = "Okula git.\nÇubuğu %s çek." % _school_direction()
+			task = "Okula git · %s çek" % _school_direction()
 	elif _is_at_home():
-		task = "Ailen için Konuş’a dokun."
+		task = "Ailenle konuş"
 	if learned:
 		var closest: Node3D = null
 		for coin in coins:
@@ -821,7 +825,7 @@ func _update_mission():
 		has_target = closest != null
 		if has_target:
 			target_at = closest.position
-		task = "Altınları keşfet ve topla."
+		task = "Altınları keşfet ve topla"
 	map_target.visible = has_target
 	if not has_target:
 		mission_label.text = "MACERA TAMAMLANDI!\nMahalleyi özgürce keşfet."
@@ -1428,7 +1432,7 @@ func _physics_process(delta):
 			if mission_marker.visible:
 				mission_marker.global_position = _premium_target() + Vector3.UP * 2.3
 			var total = 3 if world_index == 1 else 6
-			mission_label.text = ("GÖREVLER\nIşıkları topla" if world_index == 1 else world_tasks[world_index]) + " • %d/%d" % [total-world_rewards.size(),total]
+			mission_label.text = "GÖREV • %d/%d\n%s" % [total-world_rewards.size(),total,"Işıkları topla" if world_index == 1 else world_tasks[world_index]]
 	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog) or is_instance_valid(challenge_dialog):
 		return
 	if hero == null or cam == null:
@@ -1996,15 +2000,24 @@ func _upgrade_hud(hud: CanvasLayer):
 	xp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	xp.add_theme_stylebox_override("background",_game_panel(Color("#142b40"),Color("#d9a83e")))
 	xp.add_theme_stylebox_override("fill",_game_panel(Color("#30bc65"),Color("#85ef9d")))
-	var mission_panel = mission_label.get_parent() as PanelContainer
-	mission_panel.position = Vector2(18,145)
-	mission_panel.custom_minimum_size = Vector2(250,62)
-	mission_panel.size = Vector2(250,62)
-	mission_panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40"),Color("#ffd05a")))
-	mission_label.add_theme_font_size_override("font_size",25)
+	var mission_panel := mission_label.get_parent() as Panel
+	mission_panel.position = Vector2(20,145)
+	mission_panel.custom_minimum_size = Vector2.ZERO
+	mission_panel.size = Vector2(270,64)
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mission_skin := _game_panel(Color(0.06,0.12,0.19,0.94),Color("#ba9a5c"))
+	mission_skin.content_margin_left = 12
+	mission_skin.content_margin_right = 12
+	mission_skin.content_margin_top = 6
+	mission_skin.content_margin_bottom = 6
+	mission_panel.add_theme_stylebox_override("panel",mission_skin)
+	mission_label.add_theme_font_size_override("font_size",20)
 	mission_label.add_theme_color_override("font_color",Color("#fff0c2"))
-	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_label.custom_minimum_size.x = 220
+	mission_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	mission_label.clip_text = true
+	mission_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mission_label.position = Vector2(12,6)
+	mission_label.size = Vector2(246,52)
 	var timer = Timer.new()
 	timer.wait_time = 0.1
 	timer.autostart = true

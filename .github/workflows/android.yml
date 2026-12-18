@@ -71,6 +71,7 @@ jobs:
           grep -Fx ADVENTURE_BOOT_REGRESSION_OK boot-test.log
           grep -Fx ADVENTURE_AUDIO_REGRESSION_OK boot-test.log
           grep -Fx ADVENTURE_WAYFINDING_OK boot-test.log
+          grep -Fx ADVENTURE_COMPACT_MISSION_OK boot-test.log
           if grep -E 'SCRIPT ERROR|Parse Error' boot-test.log; then exit 1; fi
       - name: Touch motion and model regression
         run: |
@@ -88,7 +89,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk | tee signing.log
           grep -Fx 'Signer #1 certificate SHA-256 digest: 15a9769d96eccd444713ef2782142a237ed76bea9aaf444561738b09f939c6d0' signing.log
           "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging build/AlphanAdventure.apk > package-info.log
-          grep -E "^package: name='com.alphanworld.adventure' versionCode='110'" package-info.log
+          grep -E "^package: name='com.alphanworld.adventure' versionCode='111'" package-info.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
