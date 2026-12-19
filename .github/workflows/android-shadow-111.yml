@@ -58,7 +58,8 @@ jobs:
       - name: Measure shadow on/off/on in the same playable scene
         run: |
           command -v tesseract && python3 -c 'import PIL' || { sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr python3-pil; }
-          bash tests/android_111_shadow.sh android-lab fresh | tee android-lab/performance.log
+          set -o pipefail
+          bash tests/android_111_shadow.sh android-lab fresh 2>&1 | tee android-lab/performance.log
       - name: Capture diagnostic logs
         if: always()
         run: |

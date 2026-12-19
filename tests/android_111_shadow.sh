@@ -106,13 +106,52 @@ toggle_shadows() {
   adb shell input tap 1210 53
   tap_caption "settings-$phase" 'ayarlar' 650 140 1270 635
   tap_caption "shadow-$phase" 'dinamik' 360 165 920 370
+  # Fixed AVD, 1280x720: validate the visible switch state and the green
+  # confirmation button before using the observed button coordinates.
+  local seen=0
+  for j in {1..8}; do
+    adb exec-out screencap -p > "checked-$phase.png"
+    if python3 - "$phase" <<'PANEL'
+from PIL import Image
+import sys
+phase = sys.argv[1]
+im = Image.open("checked-" + phase + ".png").convert("RGB")
+def green_button():
+    r,g,b = im.getpixel((610,519))
+    return 55 < r < 115 and g-r > 40 and g-b > 12
+def brightness(x):
+    return sum(im.getpixel((x,189)))
+middle,right = brightness(877),brightness(883)
+assert im.size == (1280,720) and green_button()
+assert (middle < 250 and right < 250) if phase == "off" else (middle > 500 and right < 250)
+PANEL
+    then seen=1; break; fi
+    sleep 1
+  done
+  (( seen == 1 )) || { echo "Shadow switch not in expected state: $phase" >&2; return 1; }
+  adb shell input tap 637 523
+  # The world scene remains in memory while the main menu is open.
+  # Use the previously verified continue button, then check that gameplay
+  # has returned by comparing the fixed HUD button with the baseline.
   sleep 2
-  adb exec-out screencap -p > "checked-$phase.png"
-  tap_caption "confirm-$phase" 'tamam' 355 480 925 595
   find_primary "resume-$phase" 60 > "resume-$phase.txt"
   local x y; read -r x y < "resume-$phase.txt"
   adb shell input tap "$x" "$y"
-  sleep 5
+  for j in {1..12}; do
+    sleep 1
+    adb exec-out screencap -p > "resumed-$phase.png"
+    if python3 - "$phase" <<'HUD'
+from PIL import Image, ImageChops, ImageStat
+import sys
+def hud(p):
+    return Image.open(p).convert("RGB").crop((1100,35,1215,73))
+diff = ImageChops.difference(hud("scene-on1.png"), hud(f"resumed-{sys.argv[1]}.png"))
+assert max(ImageStat.Stat(diff).mean) < 14
+HUD
+    then return; fi
+  done
+  echo "Neighborhood HUD did not return: $phase" >&2
+  return 1
 }
 sleep 4
 measure on1
