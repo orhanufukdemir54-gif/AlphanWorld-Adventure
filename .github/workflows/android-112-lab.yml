@@ -1,0 +1,115 @@
+name: Adventure Android 112 acceptance
+on:
+  push:
+    branches:
+      - 'pusula/android-upgrade-lab'
+    paths: ['.github/workflows/android-112-lab.yml', 'tests/android_112_school.sh', 'tests/android_112_upgrade.sh', 'tests/android_112_motion.sh']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  exact-apks:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, upgrade, motion]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the exact signed APKs from Adventure 1.0.11 and 1.0.12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir android-lab
+          cd android-lab
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17229575596/zip" > before.zip
+          RUN=50629257161
+          for ((i=0; i<60; i++)); do
+            state="$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '(.head_sha) + " " + (.status) + " " + (.conclusion // "-")')"
+            read -r head status conclusion <<< "$state"
+            test "$head" = fa8f1388c214ea32bd68fc01d3c37edb5552eb62
+            if [[ "$status" == completed ]]; then test "$conclusion" = success; break; fi
+            sleep 10
+          done
+          test "$status" = completed
+          artifact="$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" --jq '.artifacts[] | select(.name == "AlphanAdventure-APK" and .expired == false) | "\(.id) \(.digest)"')"
+          read -r candidate digest <<< "$artifact"
+          [[ "$candidate" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$candidate/zip" > after.zip
+          printf '%s  after.zip\n' "${digest#sha256:}" | sha256sum -c
+          printf '%s %s\n' "$candidate" "$digest" > artifact-proof.txt
+          sha256sum -c <<'HASHES'
+          90057859b02dffca3f1e33601e5dd5c01d8239cadfdf27203a8d8c18f7740f61  before.zip
+          HASHES
+          unzip -p before.zip AlphanAdventure.apk > before.apk
+          unzip -p after.zip AlphanAdventure.apk > after.apk
+          test -s before.apk && test -s after.apk
+          printf '%s  before.apk\n' 07ed3123e6e943d343ffe0dc3d9a9f823a5125d01a5b02e08b946aab5060a4fc | sha256sum -c
+          sha256sum before.apk after.apk | tee apk-hashes.txt
+      - name: Start an isolated Android 35 virtual device
+        run: |
+          sudo chmod a+rw /dev/kvm
+          SDK="${ANDROID_HOME:?}"
+          IMAGE='system-images;android-35;google_apis;x86_64'
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          "$SDKMANAGER" --install "$IMAGE" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          test -x "$SDK/platform-tools/adb"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/adventure-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --name adventure-ci --package "$IMAGE" --path "$ANDROID_AVD_HOME/adventure-ci.avd" --force
+          test -s "$ANDROID_AVD_HOME/adventure-ci.ini"
+          "$SDK/emulator/emulator" -list-avds | grep -Fx adventure-ci
+          adb start-server
+          "$SDK/emulator/emulator" -avd adventure-ci -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 -gpu swangle -accel on > android-lab/emulator.log 2>&1 &
+          emulator_pid=$!
+          for ((i=0; i<90; i++)); do
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then break; fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then cat android-lab/emulator.log >&2; exit 1; fi
+            sleep 2
+          done
+          adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$' || { cat android-lab/emulator.log >&2; exit 1; }
+          timeout 180 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell getprop ro.product.cpu.abilist
+      - name: Exercise real Android touch gameplay and save upgrades
+        run: |
+          command -v tesseract || { sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; }
+          python3 -c 'import PIL' || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil; }
+          set -o pipefail
+          if [[ "${{ matrix.mode }}" == fresh ]]; then
+            bash tests/android_112_school.sh android-lab fresh | tee android-lab/acceptance.log
+            grep -Fx ANDROID_SCHOOL_REWARD_PERSISTED android-lab/acceptance.log
+            grep -Fx ANDROID_HOME_ROUNDTRIP_OK android-lab/acceptance.log
+          elif [[ "${{ matrix.mode }}" == motion ]]; then
+            bash tests/android_112_motion.sh android-lab fresh | tee android-lab/acceptance.log
+            grep -F "ANDROID_ONE_TOUCH_WALK_RUN_IDLE_OK after" android-lab/acceptance.log
+            grep -H "ADVENTURE_WORLD_READY" android-lab/{before,after}-motion-log.txt
+          else
+            bash tests/android_112_upgrade.sh android-lab upgrade | tee android-lab/acceptance.log
+            grep -Fx GAME_REOPENED_AND_REWROTE_FIXTURE android-lab/acceptance.log
+            grep -Fx ANDROID_HOME_ROUNDTRIP_OK android-lab/acceptance.log
+          fi
+      - name: Capture diagnostic logs
+        if: always()
+        run: |
+          mkdir -p android-lab
+          timeout 10 adb logcat -d > android-lab/logcat.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Adventure-112-${{ matrix.mode }}
+          retention-days: 7
+          path: |
+            android-lab/*.log
+            android-lab/*.txt
+            android-lab/*.png
+            android-lab/*.mp4
