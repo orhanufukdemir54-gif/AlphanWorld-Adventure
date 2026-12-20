@@ -19,6 +19,7 @@ func _check() -> void:
 		if child is Window:
 			child.queue_free()
 	await process_frame
+	var prior_viewport_3d_state := root.disable_3d
 	game._enter_adventure(true)
 	game._enter_adventure(false)
 	if not game.world_loading or not game.menu_open:
@@ -26,6 +27,11 @@ func _check() -> void:
 		quit(1)
 		return
 	await game.adventure_ready
+	if root.disable_3d != prior_viewport_3d_state:
+		push_error("Initial loading must restore the gameplay viewport")
+		quit(1)
+		return
+	print("ADVENTURE_BOOT_VIEWPORT_RESTORED")
 	if not game.world_ready or game.menu_open or not is_instance_valid(game.hero) or game.coins.size() != 8:
 		push_error("Neighborhood must be ready after entering")
 		quit(1)

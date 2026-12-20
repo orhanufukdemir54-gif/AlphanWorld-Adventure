@@ -157,7 +157,13 @@ func _enter_adventure(fresh: bool) -> void:
 		for button in menu_buttons:
 			button.disabled = true
 		await _boot_step("Mahalle hazırlanıyor…")
+		# The menu covers the main viewport while the world is built.
+		# Keep its separate 3D preview and the 2D progress display running.
+		var boot_viewport := get_viewport()
+		var previous_3d_state := boot_viewport.disable_3d
+		boot_viewport.disable_3d = true
 		await _build_world()
+		boot_viewport.disable_3d = previous_3d_state
 		world_ready = true
 		world_loading = false
 		print("ADVENTURE_WORLD_READY ms=", Time.get_ticks_msec(), " load_ms=", Time.get_ticks_msec() - start_ms)
