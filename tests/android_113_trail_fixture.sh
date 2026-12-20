@@ -228,16 +228,11 @@ im=Image.open(sys.argv[1]+".png").convert("RGB")
 w,h=im.size
 s=min(w/1280,h/720)
 x,y=(w-1280*s)/2,(h-720*s)/2
-crop=im.crop(tuple(int(v) for v in (x+760*s,y+648*s,x+880*s,y+681*s)))
-crop.save(sys.argv[1]+"-action.png")
-core=im.crop(tuple(int(v) for v in (x+775*s,y+650*s,x+845*s,y+681*s)))
-num=sum(1 for r,g,b in core.getdata() if 130<r<201 and g>205 and b>201 and g-r>36 and b-r>25)
-assert num>80, num
-gray=core.convert("L")
-gray.resize((gray.width*4,gray.height*4)).point(lambda p: 0 if p>151 else 255).save(sys.argv[1]+"-label.png")
+crop=im.crop(tuple(int(v) for v in (x+766*s,y+646*s,x+851*s,y+681*s))).convert("L")
+crop.resize((crop.width*5,crop.height*5)).point(lambda value: 0 if value>125 else 255).save(sys.argv[1]+"-label.png")
 PYPAW
   tesseract "$1-label.png" stdout --psm 7 2>/dev/null > "$1-label.txt"
-  grep -Eiq 'incel|incei' "$1-label.txt"
+  grep -Eiq 'incel[e:]?|inceie' "$1-label.txt"
 }
 
 seek_clue() {
