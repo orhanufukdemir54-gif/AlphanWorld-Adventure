@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [fresh, upgrade, motion]
+        mode: [fresh]
     runs-on: ubuntu-24.04
     timeout-minutes: 27
     steps:

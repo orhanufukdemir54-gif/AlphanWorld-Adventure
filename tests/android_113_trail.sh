@@ -409,7 +409,15 @@ seek_clue() {
     fi
     if [[ "$from" == "$to" ]]; then sleep 1; continue; fi
     # Short controlled drags avoid passing the 2.4m interaction area.
-    adb shell input swipe "$walk_x" "$from" "$walk_x" "$to" 810
+    if [[ "$n" == 2 ]]; then
+      # Start well inside the game joystick. A bottom-starting upward gesture
+      # can be routed to the Android task switcher instead of to the game.
+      local center
+      read -r _ center < <(frame_xy 95 604)
+      adb shell "input touchscreen motionevent DOWN $walk_x $center; input touchscreen motionevent MOVE $walk_x $to; sleep 0.85; input touchscreen motionevent UP $walk_x $to"
+    else
+      adb shell input swipe "$walk_x" "$from" "$walk_x" "$to" 810
+    fi
     sleep 1
   done
   [[ "$found" == 1 ]] || { echo "Clue $n was not reachable using touch" >&2; return 1; }
