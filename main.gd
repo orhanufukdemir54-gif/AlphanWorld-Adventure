@@ -20,6 +20,12 @@ var power_cooldown := 0.0
 var power_time := 0.0
 var profile_label: Label
 var family_visits := 0
+# Optional neighborhood chapter; kept independent of existing school and XP.
+const TRAIL_POINTS := [Vector3(0,0.2,13.2), Vector3(0,0.2,6.3), Vector3(0,0.2,-3.5)]
+const TRAIL_PLACES := ["Okul önü", "Mahalle yolu", "Ev kapısı"]
+const TRAIL_CLUES := ["Bıdık burada durmuş. Bir sonraki iz mahalle yolunda!", "İzler eve gidiyor. Son pati izini kapıda ara.", "Bıdık seni evde bekliyormuş!"]
+var trail_stage := 0
+var trail_beacon: Node3D
 var family_dialog: AcceptDialog
 var family_bubble: Label3D
 var family_bubble_time := 0.0
@@ -660,6 +666,7 @@ func _new_adventure():
 	adventure_xp = 0
 	pet_bond = 0
 	family_visits = 0
+	trail_stage = 0
 	world_completed.clear()
 	pet_energy = 100
 	pet_hunger = 20
@@ -777,35 +784,40 @@ func _school_entry_available() -> bool:
 	return world_index == 0 and not driving and is_instance_valid(hero) and hero.position.distance_to(SCHOOL_TARGET - Vector3.UP) < 4.0
 
 func _school_direction() -> String:
+	return _direction_to(SCHOOL_TARGET)
+
+func _direction_to(target: Vector3) -> String:
 	# Inverse of the camera-relative rotation applied to joystick movement.
-	var delta := SCHOOL_TARGET - hero.position
+	var delta := target - hero.position
 	var screen := Vector2(delta.x, delta.z).rotated(camera_yaw)
 	var directions := ["sağa", "sağ alta", "aşağı", "sol alta", "sola", "sol üste", "yukarı", "sağ üste"]
 	return directions[posmod(roundi(screen.angle() / (PI / 4.0)), 8)]
 
 func _update_school_controls() -> void:
 	var near_school := _school_entry_available()
+	var near_trail := _near_trail_point()
 	var action: Button = hud_controls.get("Konuş")
 	if is_instance_valid(action):
-		var caption := "Derse başla" if near_school else "Konuş"
+		var caption := "İzi incele" if near_trail else ("Derse başla" if near_school else "Konuş")
 		if action.text != caption:
 			action.text = caption
-			if near_school:
-				action.add_theme_color_override("font_color",Color("#ffdf8c"))
+			if near_school or near_trail:
+				action.add_theme_color_override("font_color",Color("#a9f3ec") if near_trail else Color("#ffdf8c"))
 			else:
 				action.remove_theme_color_override("font_color")
 			_layout_hud_controls()
-	var show_signs := world_index == 0 and hero.position.distance_to(SCHOOL_TARGET) > 6.0
+	var show_signs := world_index == 0 and not _trail_active() and hero.position.distance_to(SCHOOL_TARGET) > 6.0
 	for sign in school_wayfinding_signs:
 		sign.visible = show_signs
 
-func _style_mission_marker(school_target: bool) -> void:
-	var caption := "▼ OKUL" if school_target else "▼ GÖREV"
+func _style_mission_marker(school_target: bool, trail_target: bool = false) -> void:
+	var caption := "▼ İZ" if trail_target else ("▼ OKUL" if school_target else "▼ GÖREV")
 	if mission_marker.text == caption:
 		return
 	mission_marker.no_depth_test = not school_target
 	mission_marker.pixel_size = 0.0035 if school_target else 0.008
 	mission_marker.text = caption
+	mission_marker.modulate = Color("#7ff4e1") if trail_target else Color.GOLD
 
 func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
@@ -822,7 +834,14 @@ func _update_mission():
 			task = "Okula git · %s çek" % _school_direction()
 	elif _is_at_home():
 		task = "Ailenle konuş"
-	if learned:
+	var trail_target := _trail_active()
+	if is_instance_valid(trail_beacon):
+		trail_beacon.visible = trail_target
+	if trail_target:
+		target_at = TRAIL_POINTS[trail_stage]
+		trail_beacon.position = target_at
+		task = "İzi incele" if _near_trail_point() else "%s · %s" % [TRAIL_PLACES[trail_stage], _direction_to(target_at)]
+	elif learned:
 		var closest: Node3D = null
 		for coin in coins:
 			if is_instance_valid(coin) and coin.visible:
@@ -838,11 +857,12 @@ func _update_mission():
 		mission_marker.visible = false
 		return
 	map_target.position = Vector2(105,105)+Vector2(target_at.x,target_at.z)*3.2
-	var school_target := family_visits > 0 and not learned
+	var school_target := family_visits > 0 and not learned and not trail_target
 	mission_marker.visible = not school_target or hero.position.distance_to(SCHOOL_TARGET) > 6.0
-	_style_mission_marker(school_target)
+	_style_mission_marker(school_target, trail_target)
 	mission_marker.position = target_at + Vector3(0,2.3,0)
-	mission_label.text = "GÖREV • %d m\n%s" % [int(hero.position.distance_to(target_at)),task]
+	var distance := int(hero.position.distance_to(target_at))
+	mission_label.text = ("BIDIK’IN İZLERİ %d/3 • %d m\n%s" % [trail_stage, distance, task]) if trail_target else ("GÖREV • %d m\n%s" % [distance, task])
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -943,6 +963,8 @@ func _jump():
 		hero.velocity.y = 7
 func _talk():
 	if _gameplay_blocked():
+		return
+	if _inspect_trail():
 		return
 	if _school_entry_available():
 		axis = Vector2.ZERO
@@ -1070,14 +1092,18 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	_apply_dialog_theme(feedback)
 	feedback.title = "Harika!" if correct else "Bir ipucu"
 	feedback.dialog_text = "%s\n\nTamamlanan ders: %d/%d\n%s: %d doğru / %d deneme" % [status.text, lesson_index, lessons.size(),subject,int(record.get("correct",0)),int(record.get("attempts",0))]
-	feedback.ok_button_text = "Maceraya dön" if correct and not review and lesson_index % 3 == 0 else ("Sonraki soru" if correct else "Tekrar dene")
+	var trail_unlocked := correct and not review and index == 0 and lesson_index == 1 and family_visits > 0
+	if trail_unlocked:
+		feedback.dialog_text += "\n\nYeni keşif: Bıdık’ın İzleri. İlk iz okulun önünde."
+	var return_to_adventure := correct and not review and (trail_unlocked or lesson_index % 3 == 0)
+	feedback.ok_button_text = "Maceraya dön" if return_to_adventure else ("Sonraki soru" if correct else "Tekrar dene")
 	feedback.add_button("Okula dön", true, "exit")
 	add_child(feedback)
 	feedback.confirmed.connect(func():
 		feedback.queue_free()
 		school_feedback = null
 		school_quiz = null
-		if not (correct and not review and lesson_index % 3 == 0):
+		if not return_to_adventure:
 			_open_lesson.call_deferred()
 	)
 	feedback.custom_action.connect(func(_action): feedback.queue_free())
@@ -1108,6 +1134,7 @@ func _save_progress():
 	cfg.set_value("quests","earned",story_earned)
 	cfg.set_value("pet","bond",pet_bond)
 	cfg.set_value("progress","family_visits",family_visits)
+	cfg.set_value("chapter","bidik_trail",trail_stage)
 	cfg.set_value("pet","hunger",pet_hunger)
 	cfg.set_value("pet","energy",pet_energy)
 	cfg.set_value("world","clock",world_clock)
@@ -1160,6 +1187,7 @@ func _load_progress():
 		premium_outfit = clampi(int(cfg.get_value("premium","outfit",0)),0,4)
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
+		trail_stage = clampi(int(cfg.get_value("chapter","bidik_trail",0)),0,TRAIL_POINTS.size())
 		learned = lesson_index >= lessons.size()
 		pet_hunger = clampf(float(cfg.get_value("pet","hunger",20)),0,100)
 		pet_energy = clampf(float(cfg.get_value("pet","energy",100)),0,100)
@@ -1433,6 +1461,8 @@ func _physics_process(delta):
 		if world_index == 0:
 			_update_mission()
 		else:
+			if is_instance_valid(trail_beacon):
+				trail_beacon.hide()
 			_style_mission_marker(false)
 			mission_marker.visible = not world_rewards.is_empty()
 			if mission_marker.visible:
@@ -1823,7 +1853,71 @@ func _close_adventure_journal() -> void:
 		world_dialog.queue_free()
 	world_dialog = null
 
+func _trail_active() -> bool:
+	return world_index == 0 and family_visits > 0 and lesson_index > 0 and trail_stage < TRAIL_POINTS.size()
+
+func _near_trail_point() -> bool:
+	if not _trail_active() or driving or not is_instance_valid(hero):
+		return false
+	var d: Vector3 = hero.position - TRAIL_POINTS[trail_stage]
+	return Vector2(d.x, d.z).length_squared() <= 2.4 * 2.4 and absf(d.y) <= 2.1
+
+func _build_trail_beacon() -> void:
+	# Low-poly, no collision: the same marker moves when the next clue unlocks.
+	trail_beacon = Node3D.new()
+	trail_beacon.name = "BidikTrailBeacon"
+	add_child(trail_beacon)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color("#62eee0")
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.44
+	torus.outer_radius = 0.54
+	torus.rings = 16
+	torus.ring_segments = 8
+	ring.mesh = torus
+	ring.material_override = paint
+	trail_beacon.add_child(ring)
+	ring.position.y = 0.08
+	for point: Vector3 in [Vector3(0,0.13,0.10),Vector3(-0.15,0.13,-0.10),Vector3(0,0.13,-0.19),Vector3(0.15,0.13,-0.10)]:
+		var toe := MeshInstance3D.new()
+		var pad := SphereMesh.new()
+		pad.radius = 0.11 if point.z > 0 else 0.06
+		pad.height = pad.radius * 2
+		pad.radial_segments = 8
+		pad.rings = 4
+		toe.mesh = pad
+		toe.material_override = paint
+		trail_beacon.add_child(toe)
+		toe.position = point
+		toe.scale.y = 0.27
+	trail_beacon.hide()
+
+func _inspect_trail() -> bool:
+	if not _near_trail_point():
+		return false
+	var clue: String = TRAIL_CLUES[trail_stage]
+	trail_stage += 1
+	_save_progress()
+	_play_reward_sound()
+	_update_school_controls()
+	_update_mission()
+	var complete := trail_stage == TRAIL_POINTS.size()
+	var clue_dialog := AcceptDialog.new()
+	_apply_dialog_theme(clue_dialog)
+	clue_dialog.title = "Mahalle Kaşifi" if complete else "Pati izi bulundu · %d/3" % trail_stage
+	clue_dialog.dialog_text = clue + ("\n\nBıdık’ın İzleri tamamlandı. Rozetin Görevler’de." if complete else "")
+	clue_dialog.ok_button_text = "Maceraya devam et" if complete else "İzi takip et"
+	add_child(clue_dialog)
+	clue_dialog.confirmed.connect(clue_dialog.queue_free)
+	clue_dialog.canceled.connect(clue_dialog.queue_free)
+	_reset_gameplay_input()
+	clue_dialog.popup_centered(Vector2i(620,250))
+	return true
+
 func _setup_story(hud: CanvasLayer):
+	_build_trail_beacon()
 	var journal = Button.new()
 	journal.text = "Görevler"
 	journal.position = Vector2(800,24)
@@ -1845,6 +1939,13 @@ func _open_story():
 	intro.text = "Hikâye görevleri • %d/5 tamamlandı" % story_earned.size()
 	intro.add_theme_font_size_override("font_size", 26)
 	content.add_child(intro)
+	var chapter := Label.new()
+	chapter.text = ("Bıdık’ın İzleri • %d/3" % trail_stage) if trail_stage < TRAIL_POINTS.size() else "Bıdık’ın İzleri • Mahalle Kaşifi"
+	if lesson_index == 0 or family_visits == 0:
+		chapter.text += " · İlk dersten sonra açılır"
+	chapter.add_theme_font_size_override("font_size", 20)
+	chapter.add_theme_color_override("font_color", Color("#a9f3ec"))
+	content.add_child(chapter)
 	var goals := _story_goals()
 	for goal in goals:
 		var label := Label.new()

@@ -81,6 +81,13 @@ jobs:
           timeout 90 godot --headless --script res://tests/motion_regression.gd 2>&1 | tee motion-test.log
           grep -F ADVENTURE_TOUCH_MOTION_OK motion-test.log
           if grep -E 'SCRIPT ERROR|Parse Error' motion-test.log; then exit 1; fi
+      - name: Bıdık trail chapter regression
+        run: |
+          set -o pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 90 godot --headless --script res://tests/trail_regression.gd 2>&1 | tee trail-test.log
+          grep -Fx ADVENTURE_BIDIK_TRAIL_OK trail-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error' trail-test.log; then exit 1; fi
       - name: Export APK
         run: |
           mkdir -p build
@@ -90,7 +97,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk | tee signing.log
           grep -Fx 'Signer #1 certificate SHA-256 digest: 15a9769d96eccd444713ef2782142a237ed76bea9aaf444561738b09f939c6d0' signing.log
           "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging build/AlphanAdventure.apk > package-info.log
-          grep -E "^package: name='com.alphanworld.adventure' versionCode='112'" package-info.log
+          grep -E "^package: name='com.alphanworld.adventure' versionCode='113'" package-info.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -100,6 +107,7 @@ jobs:
             smoke.log
             boot-test.log
             motion-test.log
+            trail-test.log
             signing.log
             package-info.log
             export.log
