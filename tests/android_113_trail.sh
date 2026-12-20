@@ -391,7 +391,11 @@ crop=im.crop(tuple(int(v) for v in (x+760*s,y+648*s,x+880*s,y+681*s)))
 crop.save(sys.argv[1]+"-action.png")
 num=sum(1 for r,g,b in crop.getdata() if 130<r<201 and g>205 and b>201 and g-r>36 and b-r>25)
 assert num>11, num
+box=im.crop(tuple(int(v) for v in (x+22*s,y+181*s,x+288*s,y+208*s))).convert("L")
+box.resize((box.width*3,box.height*3)).point(lambda p: 0 if p>154 else 255).save(sys.argv[1]+"-hint.png")
 PYPAW
+  tesseract "$1-hint.png" stdout --psm 7 2>/dev/null > "$1-hint.txt"
+  grep -Eiq 'incele|inceie|inceIe' "$1-hint.txt"
 }
 seek_clue() {
   local n="$1" from="$2" to="$3" found=0 capture i
@@ -422,6 +426,7 @@ seek_clue() {
   else
     tap_dialog_phrase "trail-$n-close" 'Maceraya devam et' 440 497
   fi
+  sleep 2
 }
 seek_clue 1 "$walk_top" "$walk_bottom"
 seek_clue 2 "$walk_bottom" "$walk_top"

@@ -26,11 +26,11 @@ jobs:
           mkdir android-lab
           cd android-lab
           gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17367057415/zip" > before.zip
-          RUN=50682855561
+          RUN=50684405153
           for ((i=0; i<60; i++)); do
             state="$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '(.head_sha) + " " + (.status) + " " + (.conclusion // "-")')"
             read -r head status conclusion <<< "$state"
-            test "$head" = 39e0d3df6ef3f4109e704690f1112b2609253e06
+            test "$head" = 160d38b793e2e69dd8ea568d4a0cff526100060d
             if [[ "$status" == completed ]]; then test "$conclusion" = success; break; fi
             sleep 10
           done
@@ -86,7 +86,7 @@ jobs:
           python3 -c 'import PIL' || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil; }
           set -o pipefail
           if [[ "${{ matrix.mode }}" == fresh ]]; then
-            bash tests/android_113_trail.sh android-lab fresh | tee android-lab/acceptance.log
+            bash tests/android_113_trail.sh android-lab fresh 2>&1 | tee android-lab/acceptance.log
             grep -Fx ANDROID_SCHOOL_REWARD_PERSISTED android-lab/acceptance.log
             grep -Fx ANDROID_BIDIK_TRAIL_PERSISTED android-lab/acceptance.log
             grep -Fx ANDROID_HOME_ROUNDTRIP_OK android-lab/acceptance.log
