@@ -1,0 +1,176 @@
+name: Adventure Android 111 boot phases
+on:
+  push:
+    branches: ['pusula/android-upgrade-lab']
+    paths:
+      - .github/workflows/android-boot-phases.yml
+      - tests/adventure_boot_phases.py
+      - tests/adventure_android_boot_phases.sh
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  boot-phases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 34f34aa243724567f0c1a62ab35b17e760477500
+          path: exact-source
+          persist-credentials: false
+      - name: Verify and extract the exact delivered 1.0.11 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir android-lab
+          cd android-lab
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17229575596/zip" > after.zip
+          printf '%s  after.zip\n' 90057859b02dffca3f1e33601e5dd5c01d8239cadfdf27203a8d8c18f7740f61 | sha256sum -c
+          unzip -p after.zip AlphanAdventure.apk > after.apk
+          printf '%s  after.apk\n' 07ed3123e6e943d343ffe0dc3d9a9f823a5125d01a5b02e08b946aab5060a4fc | sha256sum -c
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Godot
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q Godot_v4.4.1-stable_linux.x86_64.zip
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          mv Godot_v4.4.1-stable_linux.x86_64 "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
+          unzip -q Godot_v4.4.1-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/4.4.1.stable
+      - name: Install Android SDK components
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -path '*/bin/sdkmanager' -type f 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+            unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            mv "$RUNNER_TEMP/android-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          export ANDROID_HOME="$SDK_ROOT"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+      - name: Configure Android
+        run: |
+          mkdir -p ~/.config/godot ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"; fi
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+          test -f ~/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk
+          test -x "$JAVA_HOME/bin/jarsigner"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/zipalign"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          cd exact-source
+          sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|;s|^keystore/debug_user=.*|keystore/debug_user=\"androiddebugkey\"|;s|^keystore/debug_password=.*|keystore/debug_password=\"android\"|" export_presets.cfg
+      - name: Add timing markers to pinned release source
+        run: |
+          test "$(git -C exact-source rev-parse HEAD)" = 34f34aa243724567f0c1a62ab35b17e760477500
+          cd exact-source
+          python3 ../tests/adventure_boot_phases.py
+          sed -i 's|package/unique_name="com.alphanworld.adventure"|package/unique_name="com.alphanworld.adventure.bootlab"|' export_presets.cfg
+          grep -Fx 'package/unique_name="com.alphanworld.adventure.bootlab"' export_presets.cfg
+      - name: Smoke test
+        working-directory: exact-source
+        run: |
+          set -o pipefail
+          godot --headless --editor --import --quit 2>&1 | tee import.log
+          godot --headless --quit-after 120 2>&1 | tee smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error' import.log smoke.log; then exit 1; fi
+      - name: Menu and neighborhood regression
+        working-directory: exact-source
+        run: |
+          set -o pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 90 godot --headless --script res://tests/boot_regression.gd 2>&1 | tee boot-test.log
+          grep -Fx ADVENTURE_BOOT_REGRESSION_OK boot-test.log
+          grep -Fx ADVENTURE_AUDIO_REGRESSION_OK boot-test.log
+          grep -Fx ADVENTURE_WAYFINDING_OK boot-test.log
+          grep -Fx ADVENTURE_COMPACT_MISSION_OK boot-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error' boot-test.log; then exit 1; fi
+      - name: Touch motion and model regression
+        working-directory: exact-source
+        run: |
+          set -o pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 90 godot --headless --script res://tests/motion_regression.gd 2>&1 | tee motion-test.log
+          grep -F ADVENTURE_TOUCH_MOTION_OK motion-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error' motion-test.log; then exit 1; fi
+      - name: Export APK
+        working-directory: exact-source
+        run: |
+          mkdir -p build
+          set -o pipefail
+          godot --headless --verbose --export-debug Android "$PWD/build/AlphanAdventure.apk" 2>&1 | tee export.log
+          test -s build/AlphanAdventure.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/AlphanAdventure.apk | tee signing.log
+          "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging build/AlphanAdventure.apk > package-info.log
+          grep -E "^package: name='com.alphanworld.adventure.bootlab' versionCode='111'" package-info.log
+      - name: Start an isolated Android 35 virtual device
+        run: |
+          sudo chmod a+rw /dev/kvm
+          SDK="${ANDROID_HOME:?}"
+          IMAGE='system-images;android-35;google_apis;x86_64'
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          "$SDKMANAGER" --install "$IMAGE" "emulator" "platform-tools"
+          export PATH="$SDK/platform-tools:$PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          test -x "$SDK/platform-tools/adb"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/adventure-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --name adventure-ci --package "$IMAGE" --path "$ANDROID_AVD_HOME/adventure-ci.avd" --force
+          test -s "$ANDROID_AVD_HOME/adventure-ci.ini"
+          "$SDK/emulator/emulator" -list-avds | grep -Fx adventure-ci
+          adb start-server
+          "$SDK/emulator/emulator" -avd adventure-ci -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 -gpu swangle -accel on > android-lab/emulator.log 2>&1 &
+          emulator_pid=$!
+          for ((i=0; i<90; i++)); do
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then break; fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then cat android-lab/emulator.log >&2; exit 1; fi
+            sleep 2
+          done
+          adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$' || { cat android-lab/emulator.log >&2; exit 1; }
+          timeout 180 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell getprop ro.product.cpu.abilist
+      - name: Compare exact #149 and diagnostic builds in the same AVD
+        run: |
+          set -o pipefail
+          python3 -c 'import PIL' || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil; }
+          cp exact-source/build/AlphanAdventure.apk android-lab/profile.apk
+          bash tests/adventure_android_boot_phases.sh android-lab 2>&1 | tee android-lab/boot-phases.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Adventure-111-boot-phases
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            exact-source/*.log
+            android-lab/*.log
+            android-lab/*.txt
+            android-lab/*.png
