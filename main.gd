@@ -814,8 +814,8 @@ func _style_mission_marker(school_target: bool, trail_target: bool = false) -> v
 	var caption := "▼ İZ" if trail_target else ("▼ OKUL" if school_target else "▼ GÖREV")
 	if mission_marker.text == caption:
 		return
-	mission_marker.no_depth_test = not school_target
-	mission_marker.pixel_size = 0.0035 if school_target else 0.008
+	mission_marker.no_depth_test = not school_target and not trail_target
+	mission_marker.pixel_size = 0.0028 if trail_target else (0.0035 if school_target else 0.008)
 	mission_marker.text = caption
 	mission_marker.modulate = Color("#7ff4e1") if trail_target else Color.GOLD
 
@@ -858,7 +858,7 @@ func _update_mission():
 		return
 	map_target.position = Vector2(105,105)+Vector2(target_at.x,target_at.z)*3.2
 	var school_target := family_visits > 0 and not learned and not trail_target
-	mission_marker.visible = not school_target or hero.position.distance_to(SCHOOL_TARGET) > 6.0
+	mission_marker.visible = hero.position.distance_to(target_at) > 7.0 if trail_target else (not school_target or hero.position.distance_to(SCHOOL_TARGET) > 6.0)
 	_style_mission_marker(school_target, trail_target)
 	mission_marker.position = target_at + Vector3(0,2.3,0)
 	var distance := int(hero.position.distance_to(target_at))

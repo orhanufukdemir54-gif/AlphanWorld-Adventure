@@ -45,6 +45,9 @@ func _check() -> void:
 	for i in range(3):
 		game.hero.position = game.TRAIL_POINTS[i] + Vector3.UP * 0.8
 		game._update_school_controls()
+		game._update_mission()
+		if not _require(not game.mission_marker.visible and game.trail_beacon.visible and not game.mission_marker.no_depth_test, "Close trail clues must leave the HUD clear"):
+			return
 		var action: Button = game.hud_controls["Konuş"]
 		if not _require(action.text == "İzi incele", "Expected contextual trail action"):
 			return
