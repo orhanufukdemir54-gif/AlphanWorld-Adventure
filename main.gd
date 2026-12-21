@@ -1,6 +1,18 @@
 extends Node3D
 var menu_layer: CanvasLayer
 var menu_open := true
+var world_ready := false
+var world_loading := false
+var menu_status: Label
+var menu_buttons: Array[Button] = []
+var menu_shadows := true
+var menu_music := true
+var music_level := 70
+var effects_level := 85
+const AUDIO_SETTINGS_PATH := "user://adventure_audio.cfg"
+var menu_click: AudioStreamPlayer
+signal adventure_ready
+const SAVE_PATHS := ["user://alphan_progress.cfg", "user://alphan_progress.backup.cfg", "user://alphan_progress.cfg.bak"]
 var world_index := 0
 var pet_bond := 0
 var adventure_xp := 0
@@ -8,6 +20,12 @@ var power_cooldown := 0.0
 var power_time := 0.0
 var profile_label: Label
 var family_visits := 0
+# Optional neighborhood chapter; kept independent of existing school and XP.
+const TRAIL_POINTS := [Vector3(0,0.2,13.2), Vector3(0,0.2,6.3), Vector3(0,0.2,-3.5)]
+const TRAIL_PLACES := ["Okul önü", "Mahalle yolu", "Ev kapısı"]
+const TRAIL_CLUES := ["Bıdık burada durmuş. Bir sonraki iz mahalle yolunda!", "İzler eve gidiyor. Son pati izini kapıda ara.", "Bıdık seni evde bekliyormuş!"]
+var trail_stage := 0
+var trail_beacon: Node3D
 var family_dialog: AcceptDialog
 var family_bubble: Label3D
 var family_bubble_time := 0.0
@@ -17,7 +35,7 @@ var reward_dialog: AcceptDialog
 var reward_sound: AudioStreamPlayer
 var adventure_music: AudioStreamPlayer
 var world_completed: Array[int] = []
-var world_tasks := ["", "Ormanın ışıklarını bul", "Çölün kayıp taşlarını topla", "Ay kristallerini keşfet", "Matematik yıldızlarını topla", "Deney parçalarını bul", "Kelime yıldızlarını keşfet", "Doğa tohumlarını topla", "Hikâye parçalarını bul"]
+var world_tasks := ["", "Ormanın ışıklarını bul", "Çöl taşlarını topla", "Ay kristallerini keşfet", "Yıldızları topla", "Deney parçalarını bul", "Kelime yıldızlarını bul", "Tohumları topla", "Hikâye parçalarını bul"]
 var world_zone: Node3D
 var forest_animals: Array[Node3D] = []
 var forest_clock := 0.0
@@ -28,6 +46,8 @@ var map_view: Control
 var map_player: ColorRect
 var map_target: ColorRect
 var mission_marker: Label3D
+const SCHOOL_TARGET := Vector3(0.0, 1.0, 20.0)
+var school_wayfinding_signs: Array[Label3D] = []
 var hero: CharacterBody3D
 var cam: Camera3D
 var axis := Vector2.ZERO
@@ -43,6 +63,10 @@ var sprint := false
 var start := Vector2.ZERO
 var cat: Node3D
 var hero_animation: AnimationPlayer
+var hero_clips: Dictionary = {}
+var hero_motion := &""
+var run_control: Button
+var measured_speed := 0.0
 var hero_model: Node3D
 var hero_rig: Skeleton3D
 var gait_bones: Dictionary = {}
@@ -126,10 +150,45 @@ var coins: Array[Node3D] = []
 var brick_workshop: CanvasLayer
 
 func _ready():
+	_load_audio_settings()
+	_show_menu()
+	print("ADVENTURE_MENU_READY ms=", Time.get_ticks_msec())
+
+func _enter_adventure(fresh: bool) -> void:
+	if world_loading:
+		return
+	if not world_ready:
+		var start_ms := Time.get_ticks_msec()
+		world_loading = true
+		for button in menu_buttons:
+			button.disabled = true
+		await _boot_step("Mahalle hazırlanıyor…")
+		# The menu covers the main viewport while the world is built.
+		# Keep its separate 3D preview and the 2D progress display running.
+		var boot_viewport := get_viewport()
+		var previous_3d_state := boot_viewport.disable_3d
+		boot_viewport.disable_3d = true
+		await _build_world()
+		boot_viewport.disable_3d = previous_3d_state
+		world_ready = true
+		world_loading = false
+		print("ADVENTURE_WORLD_READY ms=", Time.get_ticks_msec(), " load_ms=", Time.get_ticks_msec() - start_ms)
+	if fresh:
+		_new_adventure()
+	else:
+		_close_menu()
+	adventure_ready.emit()
+
+func _boot_step(message: String) -> void:
+	menu_status.text = message
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _build_world() -> void:
 	var sun = DirectionalLight3D.new()
 	add_child(sun)
 	daylight = sun
-	sun.shadow_enabled = true
+	sun.shadow_enabled = menu_shadows
 	sun.directional_shadow_max_distance = 45.0
 	sun.rotation_degrees = Vector3(-48,-35,0)
 	sun.light_color = Color(1.0,0.91,0.77)
@@ -196,6 +255,7 @@ func _ready():
 	cam.position = Vector3(0,5,8)
 	cam.look_at(hero.position)
 	var hud = CanvasLayer.new()
+	hud.hide()
 	add_child(hud)
 	var label = Label.new()
 	label.text = "ALPHAN WORLD | V1.0 PREMIUM\nHareket etmek için ekranda sürükle"
@@ -203,6 +263,7 @@ func _ready():
 	label.add_theme_font_size_override("font_size", 28)
 	hud.add_child(label)
 	status = label
+	await _boot_step("Mahalle hazırlanıyor…")
 	_build_landmarks()
 	mother = _npc("Anne", Vector3(-2,0,-7), Color.PINK)
 	father = _npc("Baba", Vector3(2,0,-7), Color.NAVY_BLUE)
@@ -249,6 +310,7 @@ func _ready():
 	world_info.position = Vector2(24,110)
 	world_info.add_theme_font_size_override("font_size",22)
 	hud.add_child(world_info)
+	await _boot_step("Ev hazırlanıyor…")
 	_build_home()
 	_apply_home_surface_upgrade()
 	_build_my_life_room()
@@ -261,6 +323,7 @@ func _ready():
 	workshop_sign.position = Vector3(2, 1.5, -8)
 	workshop_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(workshop_sign)
+	await _boot_step("Park hazırlanıyor…")
 	_build_park()
 	_build_signature_park()
 	_setup_park_ball()
@@ -268,6 +331,7 @@ func _ready():
 	_build_transport()
 	_detail_neighborhood()
 	_upgrade_neighborhood_streets()
+	await _boot_step("Okul hazırlanıyor…")
 	_build_school()
 	_spawn_living_neighborhood()
 	_spawn_ambient_traffic()
@@ -293,6 +357,7 @@ func _ready():
 	_upgrade_hud(hud)
 	_setup_return_navigation(hud)
 	_setup_premium_map(hud)
+	_install_hud_layout(hud)
 	_load_progress()
 	_setup_memory_bird()
 	_setup_sky_treasures()
@@ -301,12 +366,13 @@ func _ready():
 	_apply_premium_outfit()
 	assert(is_instance_valid(mother) and is_instance_valid(father) and is_instance_valid(cat) and is_instance_valid(car))
 	assert(coins.size() == 8)
-	print("WORLD_READY_BUILD_31 nodes=",get_child_count())
-	_show_menu()
+	hud.show()
 func _show_menu():
 	if is_instance_valid(menu_layer) and not menu_layer.is_queued_for_deletion():
 		return
 	menu_open = true
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	menu_buttons.clear()
 	axis = Vector2.ZERO
 	finger = -1
 	menu_layer = CanvasLayer.new()
@@ -325,8 +391,16 @@ func _show_menu():
 		var h := art.size.y
 		for i in range(32):
 			var t := float(i)/32.0
-			art.draw_rect(Rect2(0,h*t,w,h/32.0+1),Color("#152c49").lerp(Color("#547e88"),t))
-		art.draw_circle(Vector2(w*0.23,h*0.29),h*0.13,Color("#efc77d"))
+			art.draw_rect(Rect2(0,h*t,w,h/32.0+1),Color("#0b1c33").lerp(Color("#4b7987"),t))
+		# Keep sunset light beside the landscape, clear of the title.
+		var sunset := Vector2(w*0.437,h*0.437)
+		for i in range(6):
+			art.draw_circle(sunset,h*(0.080-float(i)*0.005),Color(0.99,0.72,0.39,0.038))
+		art.draw_circle(sunset,h*0.045,Color("#e0ab6f"))
+		for i in range(32):
+			var x := w*(0.025 + fposmod(float(i)*0.0713,0.472))
+			var y := h*(0.030 + fposmod(float(i)*0.0929,0.37))
+			art.draw_circle(Vector2(x,y),1.0+float(i%3)*0.26,Color(0.83,0.91,1.0,0.19+float(i%4)*0.065))
 		for i in range(3):
 			var y := h*(0.55+float(i)*0.13)
 			var points := PackedVector2Array([Vector2(0,h),Vector2(0,y),Vector2(w*0.12,y-h*0.20),Vector2(w*0.28,y-h*0.04),Vector2(w*0.43,y-h*0.22),Vector2(w*0.61,y),Vector2(w,h),Vector2(0,h)])
@@ -347,7 +421,9 @@ func _show_menu():
 			var x := w*float(i)*0.043
 			var y := h*(0.89+0.035*sin(float(i)*1.8))
 			art.draw_line(Vector2(x,y),Vector2(x+w*0.035,y),Color(0.75,0.85,0.83,0.3),2)
-		art.draw_rect(Rect2(w*0.51,0,w*0.49,h),Color("#101e32"))
+		for i in range(24):
+			var t := float(i)/24.0
+			art.draw_rect(Rect2(w*0.51,h*t,w*0.49,h/24.0+1),Color("#122740").lerp(Color("#0c1728"),t))
 		art.draw_line(Vector2(w*0.51,0),Vector2(w*0.51,h),Color("#b38c50"),2)
 	)
 	art.resized.connect(art.queue_redraw)
@@ -355,8 +431,8 @@ func _show_menu():
 	bg.add_child(preview)
 	preview.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	var layout_preview := func():
-		preview.position = bg.size * Vector2(0.035,0.58)
-		preview.size = bg.size * Vector2(0.45499999999999996,0.4)
+		preview.position = bg.size * Vector2(0.035,0.52)
+		preview.size = bg.size * Vector2(0.455,0.46)
 	bg.resized.connect(layout_preview)
 	layout_preview.call_deferred()
 	preview.stretch = true
@@ -365,7 +441,8 @@ func _show_menu():
 	viewport.own_world_3d = true
 	viewport.size = Vector2i(640,280)
 	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
 	preview.add_child(viewport)
 	var stage := Node3D.new()
 	viewport.add_child(stage)
@@ -383,18 +460,7 @@ func _show_menu():
 	stage.add_child(fill)
 	fill.position = Vector3(-2,2,3)
 	fill.light_energy = 1.2
-	for item in [["res://Alphan_Animated.glb",Vector3(-0.35,0,0),1.0],["res://Bidik_V1.glb",Vector3(0.9,0,0.3),0.7]]:
-		if ResourceLoader.exists(item[0]):
-			var packed := load(item[0]) as PackedScene
-			if packed:
-				var model := packed.instantiate() as Node3D
-				if model:
-					stage.add_child(model)
-					model.position = item[1]
-					model.scale *= float(item[2])
-					var motion := model.create_tween().set_loops()
-					motion.tween_property(model,"rotation:y",0.15,2.5).set_trans(Tween.TRANS_SINE)
-					motion.tween_property(model,"rotation:y",-0.15,2.5).set_trans(Tween.TRANS_SINE)
+	_fill_menu_preview.call_deferred(stage)
 	var emblem := TextureRect.new()
 	var logo := Image.new()
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><circle cx="120" cy="120" r="108" fill="#142b42" stroke="#efc77d" stroke-width="5"/><circle cx="120" cy="120" r="92" fill="#315d70"/><circle cx="154" cy="76" r="24" fill="#f8d48b"/><path d="M30 153L89 67L123 118L150 91L210 153V184H30Z" fill="#91b6b2"/><path d="M30 164L90 112L132 164L174 129L210 164V190H30Z" fill="#244b50"/><path d="M83 180L120 87L157 180H139L120 130L101 180Z" fill="#fff0ca"/><path d="M108 158H132" stroke="#efc77d" stroke-width="8"/></svg>'
@@ -408,35 +474,35 @@ func _show_menu():
 	brand.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	var layout_brand := func():
 		brand.position = bg.size * Vector2(0.045,0.045)
-		brand.size = bg.size * Vector2(0.435,0.5249999999999999)
+		brand.size = bg.size * Vector2(0.435,0.525)
 	bg.resized.connect(layout_brand)
 	layout_brand.call_deferred()
 	brand.add_theme_constant_override("separation",8)
-	emblem.custom_minimum_size = Vector2(0,150)
+	emblem.custom_minimum_size = Vector2(0,105)
 	brand.add_child(emblem)
-	_signature_menu_label(brand,"A L P H A N",48,Color("#fff0ca"))
-	_signature_menu_label(brand,"W O R L D",46,Color("#fff0ca"))
-	_signature_menu_label(brand,"A D V E N T U R E",22,Color("#efc77d"))
+	_signature_menu_label(brand,"ALPHAN WORLD",49,Color("#fff0ca"))
+	_signature_menu_label(brand,"A D V E N T U R E",23,Color("#efc77d"))
 	_signature_menu_label(brand,"Evinden başlayan büyük macera",21,Color.WHITE)
 	var column := VBoxContainer.new()
 	bg.add_child(column)
 	column.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	var layout_column := func():
 		column.position = bg.size * Vector2(0.56,0.13)
-		column.size = bg.size * Vector2(0.3899999999999999,0.82)
+		column.size = bg.size * Vector2(0.39,0.82)
 	bg.resized.connect(layout_column)
 	layout_column.call_deferred()
 	column.add_theme_constant_override("separation",12)
 	_signature_menu_label(column,"MACERAN SENİ BEKLİYOR",22,Color("#efc77d"))
 	_signature_menu_label(column,"Hoş geldin, Alphan!",34,Color.WHITE)
-	var has_save := FileAccess.file_exists("user://alphan_progress.cfg") or FileAccess.file_exists("user://alphan_progress.backup.cfg")
+	var has_save := _read_progress() != null
+	var has_files := _has_progress_files()
 	var resume := _signature_menu_button(column,"▶  Maceraya devam et",true)
 	resume.disabled = not has_save
-	resume.pressed.connect(_close_menu)
+	resume.pressed.connect(_enter_adventure.bind(false))
 	var fresh := _signature_menu_button(column,"+  Yeni macera",not has_save)
 	fresh.pressed.connect(func():
-		if not has_save:
-			_new_adventure()
+		if not has_files:
+			_enter_adventure(true)
 			return
 		var confirm := ConfirmationDialog.new()
 		_apply_dialog_theme(confirm)
@@ -447,16 +513,45 @@ func _show_menu():
 		add_child(confirm)
 		confirm.confirmed.connect(func(): 
 			confirm.queue_free()
-			_new_adventure()
+			_enter_adventure(true)
 		)
 		confirm.canceled.connect(confirm.queue_free)
 		confirm.popup_centered(Vector2i(580,240))
 	)
 	_signature_menu_button(column,"Ayarlar",false).pressed.connect(_menu_settings)
 	_signature_menu_label(column,"Canım oğluma, babasından sevgiyle…",16,Color("#b8c6d4"))
-	_signature_menu_label(column,"V1.0  •  SIGNATURE MENU  •  BUILD 138",14,Color("#9aafc2"))
+	_signature_menu_label(column,"SÜRÜM " + str(ProjectSettings.get_setting("application/config/version")),14,Color("#9aafc2"))
+	menu_status = Label.new()
+	menu_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_status.add_theme_font_size_override("font_size", 18)
+	column.add_child(menu_status)
 	bg.modulate.a = 0.0
 	create_tween().tween_property(bg,"modulate:a",1.0,0.45)
+
+func _fill_menu_preview(stage: Node3D) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(stage) or world_loading:
+		return
+	for item in [["res://Alphan_Animated.glb",Vector3(-0.35,0,0),1.0],["res://Bidik_V1.glb",Vector3(0.9,0,0.3),0.7]]:
+		var path: String = item[0]
+		if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+			while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+				if not is_instance_valid(stage) or world_loading:
+					return
+			if not is_instance_valid(stage) or world_loading:
+				return
+			var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+			if packed:
+				var model := packed.instantiate() as Node3D
+				if model:
+					stage.add_child(model)
+					model.position = item[1]
+					model.scale *= float(item[2])
+					var motion := model.create_tween().set_loops()
+					motion.tween_property(model,"rotation:y",0.15,2.5).set_trans(Tween.TRANS_SINE)
+					motion.tween_property(model,"rotation:y",-0.15,2.5).set_trans(Tween.TRANS_SINE)
 
 func _signature_menu_label(parent: VBoxContainer, value: String, font_size: int, tint: Color) -> void:
 	var label := Label.new()
@@ -492,25 +587,75 @@ func _signature_menu_button(parent: VBoxContainer, value: String, primary: bool)
 		button.add_theme_color_override(state,Color("#172435") if primary else Color.WHITE)
 	button.add_theme_color_override("font_disabled_color",Color("#8292a3"))
 	parent.add_child(button)
+	menu_buttons.append(button)
 	return button
 
 func _signature_menu_click() -> void:
-	var audio := AudioStreamPlayer.new()
-	var wave := AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = 22050
-	var samples := PackedByteArray()
-	samples.resize(1764*2)
-	for i in range(1764):
-		var t := float(i)/22050.0
-		var sample := int(sin(TAU*660.0*t)*exp(-t*65.0)*4500.0)
-		samples.encode_s16(i*2,sample)
-	wave.data = samples
-	audio.stream = wave
-	audio.volume_db = -10
-	add_child(audio)
-	audio.finished.connect(audio.queue_free)
-	audio.play()
+	if effects_level == 0:
+		return
+	if not is_instance_valid(menu_click):
+		menu_click = AudioStreamPlayer.new()
+		menu_click.stream = load("res://audio/menu_click.wav")
+		add_child(menu_click)
+	menu_click.volume_db = _audio_db(effects_level) - 5.0
+	menu_click.play()
+
+func _audio_db(level: int) -> float:
+	return linear_to_db(float(maxi(level, 1)) / 100.0)
+
+func _load_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(AUDIO_SETTINGS_PATH) != OK:
+		return
+	var music = cfg.get_value("audio", "music", 70)
+	var effects = cfg.get_value("audio", "effects", 85)
+	var enabled = cfg.get_value("audio", "music_enabled", true)
+	music_level = clampi(music, 0, 100) if music is int else 70
+	effects_level = clampi(effects, 0, 100) if effects is int else 85
+	menu_music = enabled if enabled is bool else true
+
+func _save_audio_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", music_level)
+	cfg.set_value("audio", "effects", effects_level)
+	cfg.set_value("audio", "music_enabled", menu_music)
+	if cfg.save(AUDIO_SETTINGS_PATH) != OK:
+		push_warning("Macera ses ayarları kaydedilemedi")
+
+func _apply_audio_settings() -> void:
+	if is_instance_valid(adventure_music):
+		adventure_music.volume_db = _audio_db(music_level)
+		if menu_music and music_level > 0:
+			if not adventure_music.playing:
+				adventure_music.play()
+		elif adventure_music.playing:
+			adventure_music.stop()
+	if is_instance_valid(reward_sound):
+		reward_sound.volume_db = _audio_db(effects_level)
+		if effects_level == 0:
+			reward_sound.stop()
+	if is_instance_valid(menu_click):
+		menu_click.volume_db = _audio_db(effects_level) - 5.0
+		if effects_level == 0:
+			menu_click.stop()
+
+func _settings_slider(parent: VBoxContainer, label: String, value: int, change: Callable) -> HSlider:
+	var caption := Label.new()
+	caption.text = "%s: %d%%" % [label, value]
+	parent.add_child(caption)
+	var slider := HSlider.new()
+	slider.max_value = 100
+	slider.step = 1
+	slider.value = value
+	slider.custom_minimum_size = Vector2(360,32)
+	slider.value_changed.connect(func(new_value):
+		caption.text = "%s: %d%%" % [label, int(new_value)]
+		change.call(int(new_value))
+		_apply_audio_settings()
+	)
+	parent.add_child(slider)
+	return slider
+
 
 func _new_adventure():
 	lesson_index = 0
@@ -521,6 +666,7 @@ func _new_adventure():
 	adventure_xp = 0
 	pet_bond = 0
 	family_visits = 0
+	trail_stage = 0
 	world_completed.clear()
 	pet_energy = 100
 	pet_hunger = 20
@@ -531,6 +677,7 @@ func _close_menu():
 	axis = Vector2.ZERO
 	finger = -1
 	menu_open = false
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	menu_layer.queue_free()
 func _menu_settings():
 	var dialog := AcceptDialog.new()
@@ -542,34 +689,30 @@ func _menu_settings():
 	dialog.add_child(settings)
 	var toggle := CheckButton.new()
 	toggle.text = "Dinamik gölgeler"
-	toggle.button_pressed = daylight.shadow_enabled
-	toggle.toggled.connect(func(enabled): daylight.shadow_enabled = enabled)
+	toggle.button_pressed = menu_shadows
+	toggle.toggled.connect(func(enabled):
+		menu_shadows = enabled
+		if is_instance_valid(daylight):
+			daylight.shadow_enabled = enabled
+	)
 	settings.add_child(toggle)
 	var music_toggle := CheckButton.new()
 	music_toggle.text = "Macera müziği"
-	music_toggle.button_pressed = adventure_music.playing
+	music_toggle.button_pressed = menu_music
 	music_toggle.toggled.connect(func(enabled):
-		if enabled:
-			adventure_music.play()
-		else:
-			adventure_music.stop()
+		menu_music = enabled
+		_apply_audio_settings()
 	)
 	settings.add_child(music_toggle)
-	var volume_label := Label.new()
-	volume_label.text = "Müzik seviyesi"
-	settings.add_child(volume_label)
-	var volume := HSlider.new()
-	volume.min_value = 0
-	volume.max_value = 100
-	volume.step = 1
-	volume.value = db_to_linear(adventure_music.volume_db)*100.0
-	volume.custom_minimum_size = Vector2(360,36)
-	volume.value_changed.connect(func(value): adventure_music.volume_db = linear_to_db(maxf(value/100.0,0.001)))
-	settings.add_child(volume)
+	_settings_slider(settings, "Müzik seviyesi", music_level, func(value): music_level = value)
+	_settings_slider(settings, "Ödül ve düğme sesleri", effects_level, func(value): effects_level = value)
 	add_child(dialog)
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(560,360))
+	var close := func():
+		_save_audio_settings()
+		dialog.queue_free()
+	dialog.confirmed.connect(close)
+	dialog.canceled.connect(close)
+	dialog.popup_centered(Vector2i(560,400))
 
 func _setup_adventure_hud(hud: CanvasLayer):
 	var back = Button.new()
@@ -586,7 +729,7 @@ func _setup_adventure_hud(hud: CanvasLayer):
 	status.add_theme_constant_override("outline_size",8)
 	world_info.add_theme_color_override("font_outline_color",Color.BLACK)
 	world_info.add_theme_constant_override("outline_size",7)
-	var panel = PanelContainer.new()
+	var panel = Panel.new()
 	panel.position = Vector2(24,170)
 	panel.custom_minimum_size = Vector2(440,96)
 	var style = StyleBoxFlat.new()
@@ -637,27 +780,89 @@ func _setup_minimap(hud: CanvasLayer):
 	map_target.size = Vector2(10,10)
 	map_target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_view.add_child(map_target)
+func _school_entry_available() -> bool:
+	return world_index == 0 and not driving and is_instance_valid(hero) and hero.position.distance_to(SCHOOL_TARGET - Vector3.UP) < 4.0
+
+func _school_direction() -> String:
+	return _direction_to(SCHOOL_TARGET)
+
+func _direction_to(target: Vector3) -> String:
+	# Inverse of the camera-relative rotation applied to joystick movement.
+	var delta := target - hero.position
+	var screen := Vector2(delta.x, delta.z).rotated(camera_yaw)
+	var directions := ["sağa", "sağ alta", "aşağı", "sol alta", "sola", "sol üste", "yukarı", "sağ üste"]
+	return directions[posmod(roundi(screen.angle() / (PI / 4.0)), 8)]
+
+func _update_school_controls() -> void:
+	var near_school := _school_entry_available()
+	var near_trail := _near_trail_point()
+	var action: Button = hud_controls.get("Konuş")
+	if is_instance_valid(action):
+		var caption := "İzi incele" if near_trail else ("Derse başla" if near_school else "Konuş")
+		if action.text != caption:
+			action.text = caption
+			if near_school or near_trail:
+				action.add_theme_color_override("font_color",Color("#a9f3ec") if near_trail else Color("#ffdf8c"))
+			else:
+				action.remove_theme_color_override("font_color")
+			_layout_hud_controls()
+	var show_signs := world_index == 0 and not _trail_active() and hero.position.distance_to(SCHOOL_TARGET) > 6.0
+	for sign in school_wayfinding_signs:
+		sign.visible = show_signs
+
+func _style_mission_marker(school_target: bool, trail_target: bool = false) -> void:
+	var caption := "▼ İZ" if trail_target else ("▼ OKUL" if school_target else "▼ GÖREV")
+	if mission_marker.text == caption:
+		return
+	mission_marker.no_depth_test = not school_target and not trail_target
+	mission_marker.pixel_size = 0.0028 if trail_target else (0.0035 if school_target else 0.008)
+	mission_marker.text = caption
+	mission_marker.modulate = Color("#7ff4e1") if trail_target else Color.GOLD
+
 func _update_mission():
 	map_player.position = Vector2(104,104)+Vector2(hero.position.x,hero.position.z)*3.2
-	var target: Node3D = mother
-	var task = "Eve dön.\nAilene seslenmek için Görev’e dokun."
-	if learned:
-		target = null
+	var target_at := mother.position
+	var has_target := true
+	var task := "Eve dön · Aileni bul"
+	if family_visits > 0:
+		target_at = SCHOOL_TARGET
+		if _school_entry_available():
+			task = "Derse başla’ya dokun"
+		elif _is_at_home():
+			task = "Okula git · Mahalleye çık"
+		else:
+			task = "Okula git · %s çek" % _school_direction()
+	elif _is_at_home():
+		task = "Ailenle konuş"
+	var trail_target := _trail_active()
+	if is_instance_valid(trail_beacon):
+		trail_beacon.visible = trail_target
+	if trail_target:
+		target_at = TRAIL_POINTS[trail_stage]
+		trail_beacon.position = target_at
+		task = "İzi incele" if _near_trail_point() else "%s · %s" % [TRAIL_PLACES[trail_stage], _direction_to(target_at)]
+	elif learned:
+		var closest: Node3D = null
 		for coin in coins:
 			if is_instance_valid(coin) and coin.visible:
-				if target == null or hero.position.distance_to(coin.position) < hero.position.distance_to(target.position):
-					target = coin
-		task = "Altınları keşfet ve topla."
-	map_target.visible = target != null
-	if target != null:
-		map_target.position = Vector2(105,105)+Vector2(target.position.x,target.position.z)*3.2
-	if target == null:
+				if closest == null or hero.position.distance_to(coin.position) < hero.position.distance_to(closest.position):
+					closest = coin
+		has_target = closest != null
+		if has_target:
+			target_at = closest.position
+		task = "Altınları keşfet ve topla"
+	map_target.visible = has_target
+	if not has_target:
 		mission_label.text = "MACERA TAMAMLANDI!\nMahalleyi özgürce keşfet."
 		mission_marker.visible = false
 		return
-	mission_marker.visible = true
-	mission_marker.position = target.position + Vector3(0,2.3,0)
-	mission_label.text = "GÖREV • %d m\n%s" % [int(hero.position.distance_to(target.position)),task.split("\n")[0]]
+	map_target.position = Vector2(105,105)+Vector2(target_at.x,target_at.z)*3.2
+	var school_target := family_visits > 0 and not learned and not trail_target
+	mission_marker.visible = hero.position.distance_to(target_at) > 7.0 if trail_target else (not school_target or hero.position.distance_to(SCHOOL_TARGET) > 6.0)
+	_style_mission_marker(school_target, trail_target)
+	mission_marker.position = target_at + Vector3(0,2.3,0)
+	var distance := int(hero.position.distance_to(target_at))
+	mission_label.text = ("BIDIK’IN İZLERİ %d/3 • %d m\n%s" % [trail_stage, distance, task]) if trail_target else ("GÖREV • %d m\n%s" % [distance, task])
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color):
 	var m = MeshInstance3D.new()
 	var b = BoxMesh.new()
@@ -698,7 +903,7 @@ func _person(parent: Node3D, tint: Color):
 					model.rotation.y = PI
 					hero_model = model
 					hero_animation = model.find_child("AnimationPlayer",true,false) as AnimationPlayer
-					_bind_gait(model)
+					_bind_hero_motion(model)
 					print("ALPHAN_MODEL_READY")
 				return
 	_person_placeholder(parent,tint)
@@ -759,6 +964,12 @@ func _jump():
 func _talk():
 	if _gameplay_blocked():
 		return
+	if _inspect_trail():
+		return
+	if _school_entry_available():
+		axis = Vector2.ZERO
+		_open_lesson()
+		return
 	if world_index == 0 and not driving and _park_ride_interact():
 		return
 	if world_index == 0 and not driving and is_instance_valid(park_ball) and hero.global_position.distance_to(park_ball.global_position) < 2.1:
@@ -773,10 +984,6 @@ func _talk():
 		return
 	if world_index == 0 and not driving and hero.position.distance_to(Vector3(18,0,-18)) < 4.0:
 		_open_village()
-		return
-	if world_index == 0 and not driving and hero.position.distance_to(Vector3(0, 0, 20)) < 4.0:
-		axis = Vector2.ZERO
-		_open_lesson()
 		return
 	if world_index == 0 and hero.position.distance_to(Vector3(-2.8, 0, -5.2)) < 1.8:
 		_open_room_preferences()
@@ -885,14 +1092,18 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	_apply_dialog_theme(feedback)
 	feedback.title = "Harika!" if correct else "Bir ipucu"
 	feedback.dialog_text = "%s\n\nTamamlanan ders: %d/%d\n%s: %d doğru / %d deneme" % [status.text, lesson_index, lessons.size(),subject,int(record.get("correct",0)),int(record.get("attempts",0))]
-	feedback.ok_button_text = "Maceraya dön" if correct and not review and lesson_index % 3 == 0 else ("Sonraki soru" if correct else "Tekrar dene")
+	var trail_unlocked := correct and not review and index == 0 and lesson_index == 1 and family_visits > 0
+	if trail_unlocked:
+		feedback.dialog_text += "\n\nYeni keşif: Bıdık’ın İzleri. İlk iz okulun önünde."
+	var return_to_adventure := correct and not review and (trail_unlocked or lesson_index % 3 == 0)
+	feedback.ok_button_text = "Maceraya dön" if return_to_adventure else ("Sonraki soru" if correct else "Tekrar dene")
 	feedback.add_button("Okula dön", true, "exit")
 	add_child(feedback)
 	feedback.confirmed.connect(func():
 		feedback.queue_free()
 		school_feedback = null
 		school_quiz = null
-		if not (correct and not review and lesson_index % 3 == 0):
+		if not return_to_adventure:
 			_open_lesson.call_deferred()
 	)
 	feedback.custom_action.connect(func(_action): feedback.queue_free())
@@ -900,9 +1111,9 @@ func _school_answer(correct: bool, index: int, review: bool, quiz: ConfirmationD
 	feedback.popup_centered(Vector2i(620, 260))
 func _save_progress():
 	_refresh_story_quests()
-	var cfg = ConfigFile.new()
-	if cfg.load("user://alphan_progress.cfg") != OK:
-		cfg.load("user://alphan_progress.backup.cfg")
+	var cfg := _read_progress()
+	if cfg == null:
+		cfg = ConfigFile.new()
 	cfg.set_value("memory","first_word",memory_bird_found)
 	cfg.set_value("memory","sky_quest",sky_quest_done)
 	cfg.set_value("social","met",social_met)
@@ -923,17 +1134,28 @@ func _save_progress():
 	cfg.set_value("quests","earned",story_earned)
 	cfg.set_value("pet","bond",pet_bond)
 	cfg.set_value("progress","family_visits",family_visits)
+	cfg.set_value("chapter","bidik_trail",trail_stage)
 	cfg.set_value("pet","hunger",pet_hunger)
 	cfg.set_value("pet","energy",pet_energy)
 	cfg.set_value("world","clock",world_clock)
 	cfg.set_value("meta","schema",2)
 	_write_safe_progress(cfg)
+func _has_progress_files() -> bool:
+	for path in SAVE_PATHS:
+		if FileAccess.file_exists(path):
+			return true
+	return false
+
+func _read_progress() -> ConfigFile:
+	for path in SAVE_PATHS:
+		var cfg := ConfigFile.new()
+		if FileAccess.file_exists(path) and cfg.load(path) == OK and cfg.has_section_key("progress","lesson"):
+			return cfg
+	return null
+
 func _load_progress():
-	var cfg = ConfigFile.new()
-	var result := cfg.load("user://alphan_progress.cfg")
-	if result != OK:
-		result = cfg.load("user://alphan_progress.backup.cfg")
-	if result == OK:
+	var cfg := _read_progress()
+	if cfg != null:
 		memory_bird_found = bool(cfg.get_value("memory","first_word",false))
 		sky_quest_done = bool(cfg.get_value("memory","sky_quest",false))
 		var saved_met = cfg.get_value("social","met",[])
@@ -965,6 +1187,7 @@ func _load_progress():
 		premium_outfit = clampi(int(cfg.get_value("premium","outfit",0)),0,4)
 		pet_bond = clampi(int(cfg.get_value("pet","bond",0)),0,100)
 		family_visits = maxi(0,int(cfg.get_value("progress","family_visits",0)))
+		trail_stage = clampi(int(cfg.get_value("chapter","bidik_trail",0)),0,TRAIL_POINTS.size())
 		learned = lesson_index >= lessons.size()
 		pet_hunger = clampf(float(cfg.get_value("pet","hunger",20)),0,100)
 		pet_energy = clampf(float(cfg.get_value("pet","energy",100)),0,100)
@@ -1083,15 +1306,27 @@ func _detail_neighborhood():
 	grass.multimesh = instances
 	add_child(grass)
 func _build_school():
-	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color("#b6b0a4"))
+	# Visual-only wayfinding: keep the existing physics, entrance and mission target.
+	var entry := _room_prop(Vector3(0,0.165,13.8),Vector3(2.82,0.02,7.45),Color("#537776"))
+	entry.name = "SchoolApproach"
+	entry.material_override = _home_surface("plaster",Color("#537776"))
+	# Twin inlays frame the clear central walking lane without stepping stones.
+	for x in [-1.25,1.25]:
+		_room_prop(Vector3(x,0.178,13.8),Vector3(0.055,0.004,7.26),Color("#c6bb97"))
+	var portal := _room_prop(Vector3(0,3.4,17.56),Vector3(6.2,0.52,0.46),Color("#234b50"))
+	portal.name = "SchoolPortal"
+	for x in [-2.94,2.94]:
+		_room_prop(Vector3(x,1.64,17.44),Vector3(0.20,3.15,0.35),Color("#315c5e"))
+	_room_prop(Vector3(0,3.64,17.28),Vector3(6.16,0.08,0.10),Color("#c8b173"))
+	_box(Vector3(0,0.08,15),Vector3(14,0.15,12),Color("#838d87"))
 	# Open-front classroom with walkable entrance instead of a solid building.
-	_box(Vector3(0,1.6,23),Vector3(12,3.2,0.25),Color("#e4d6b9"))
+	_box(Vector3(0,1.6,23),Vector3(12,3.2,0.25),Color("#bcb8a8"))
 	for x in [-6.0,6.0]:
-		_box(Vector3(x,1.6,20.3),Vector3(0.25,3.2,5.5),Color("#e4d6b9"))
+		_box(Vector3(x,1.6,20.3),Vector3(0.25,3.2,5.5),Color("#bcb8a8"))
 	for x in [-4.5,4.5]:
-		_box(Vector3(x,1.6,17.6),Vector3(3,3.2,0.25),Color("#e4d6b9"))
+		_box(Vector3(x,1.6,17.6),Vector3(3,3.2,0.25),Color("#bcb8a8"))
 		_room_prop(Vector3(x,1.9,17.44),Vector3(1.8,1.2,0.08),Color("#7596ac"))
-		_room_prop(Vector3(x,1.9,17.38),Vector3(0.06,1.2,0.04),Color.WHITE)
+		_room_prop(Vector3(x,1.9,17.38),Vector3(0.06,1.2,0.04),Color("#c6cfd0"))
 	var floor := _room_prop(Vector3(0,0.12,20.3),Vector3(11.7,0.08,5.4),Color.WHITE)
 	floor.material_override = _home_surface("wood",Color("#c1a17d"))
 	_room_prop(Vector3(0,2.0,22.82),Vector3(3.5,1.25,0.08),Color("#285348"))
@@ -1105,9 +1340,9 @@ func _build_school():
 	var sign := Label3D.new()
 	sign.text = "FATİH İLKOKULU"
 	var learning_sign := Label3D.new()
-	learning_sign.text = "Öğrenme merkezi • Yaklaş ve konuş"
+	learning_sign.text = "Öğrenme merkezi"
 	learning_sign.font_size = 48
-	learning_sign.pixel_size = 0.009
+	learning_sign.pixel_size = 0.004
 	learning_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(learning_sign)
 	learning_sign.position = Vector3(0, 2.8, 20)
@@ -1121,14 +1356,18 @@ func _build_school():
 	board.rotation.y = PI
 	add_child(board)
 	sign.font_size = 64
-	sign.pixel_size = 0.012
+	sign.pixel_size = 0.005
 	add_child(sign)
-	sign.position = Vector3(0,3.5,17.3)
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	school_wayfinding_signs.assign([learning_sign])
+	sign.position = Vector3(0,3.40,17.30)
+	sign.rotation.y = PI
+	sign.modulate = Color("#fff2d0")
+	sign.outline_size = 0
+	sign.name = "SchoolEntranceSign"
 	for x in [-5.0,5.0]:
-		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color("#89674b"))
+		_box(Vector3(x,0.35,12),Vector3(2.5,0.7,1.2),Color("#716458"))
 		for i in range(5):
-			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color("#38783e"))
+			_rounded(self,Vector3(x-0.8+i*0.4,0.85,12),Vector3(0.55,0.65,0.55),Color("#4f745c"))
 
 func _build_park():
 	_box(Vector3(12,0.04,9),Vector3(12,0.08,12),Color.PALE_GREEN)
@@ -1144,12 +1383,14 @@ func _build_park():
 	sign.position = Vector3(12,2.5,6)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 func _build_landmarks():
-	_box(Vector3(0,0.05,0), Vector3(3,0.1,45), Color.SANDY_BROWN)
+	var lane := _room_prop(Vector3(0,0.05,0),Vector3(3,0.1,45),Color("#ad906c"))
+	lane.name = "NeighborhoodWalk"
+	lane.material_override = _home_surface("plaster",Color("#ad906c"))
 	for i in range(6):
 		var x = -8.0 if i % 2 == 0 else 8.0
 		var z = -12.0 + i * 4.0
-		_box(Vector3(x,1.5,z), Vector3(4,3,4), Color.BISQUE)
-		_box(Vector3(x,3.2,z), Vector3(4.5,0.5,4.5), Color.FIREBRICK)
+		_box(Vector3(x,1.5,z), Vector3(4,3,4), Color("#c4ac91"))
+		_box(Vector3(x,3.2,z), Vector3(4.5,0.5,4.5), Color("#7e453c"))
 	for i in range(10):
 		var x = -14.0 if i % 2 == 0 else 14.0
 		var z = -18.0 + i * 4.0
@@ -1186,7 +1427,8 @@ func _unhandled_input(event):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if menu_open:
-			_close_menu()
+			if world_ready and not world_loading:
+				_close_menu()
 		else:
 			_save_progress()
 			_show_menu()
@@ -1214,14 +1456,19 @@ func _physics_process(delta):
 		_reset_gameplay_input()
 		return
 	if not menu_open and is_instance_valid(mission_label):
+		_update_home_navigation()
+		_update_school_controls()
 		if world_index == 0:
 			_update_mission()
 		else:
+			if is_instance_valid(trail_beacon):
+				trail_beacon.hide()
+			_style_mission_marker(false)
 			mission_marker.visible = not world_rewards.is_empty()
 			if mission_marker.visible:
 				mission_marker.global_position = _premium_target() + Vector3.UP * 2.3
 			var total = 3 if world_index == 1 else 6
-			mission_label.text = ("GÖREVLER\nIşıkları topla" if world_index == 1 else world_tasks[world_index]) + " • %d/%d" % [total-world_rewards.size(),total]
+			mission_label.text = "GÖREV • %d/%d\n%s" % [total-world_rewards.size(),total,"Işıkları topla" if world_index == 1 else world_tasks[world_index]]
 	if menu_open or is_instance_valid(world_dialog) or is_instance_valid(family_dialog) or is_instance_valid(reward_dialog) or is_instance_valid(challenge_dialog):
 		return
 	if hero == null or cam == null:
@@ -1252,7 +1499,8 @@ func _physics_process(delta):
 		walk_time += delta*12
 	else:
 		walk_time = 0
-	_update_hero_animation(Vector2(hero.velocity.x,hero.velocity.z).length()/maxf(speed,1.0), speed, delta)
+	var actual := hero.get_real_velocity()
+	_update_hero_animation(Vector2(actual.x,actual.z).length(), speed, delta)
 	for i in range(limbs.size()):
 		limbs[i].rotation.x = lerpf(limbs[i].rotation.x,sin(walk_time + i*PI)*0.45*movement.length(),1.0-exp(-delta*12.0))
 	hero.position.x = clampf(hero.position.x,-27,27)
@@ -1508,8 +1756,10 @@ func _setup_mobile_controls(hud: CanvasLayer):
 	run_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	run_button.position += Vector2(-235,-100)
 	run_button.size = Vector2(80,80)
-	run_button.button_down.connect(func(): sprint = true)
-	run_button.button_up.connect(func(): sprint = false)
+	run_control = run_button
+	run_button.toggle_mode = true
+	run_button.tooltip_text = "Koşu modunu aç veya kapat"
+	run_button.toggled.connect(_set_sprint)
 	var zoom = Button.new()
 	root.add_child(zoom)
 	zoom.text = "Kamera"
@@ -1603,7 +1853,71 @@ func _close_adventure_journal() -> void:
 		world_dialog.queue_free()
 	world_dialog = null
 
+func _trail_active() -> bool:
+	return world_index == 0 and family_visits > 0 and lesson_index > 0 and trail_stage < TRAIL_POINTS.size()
+
+func _near_trail_point() -> bool:
+	if not _trail_active() or driving or not is_instance_valid(hero):
+		return false
+	var d: Vector3 = hero.position - TRAIL_POINTS[trail_stage]
+	return Vector2(d.x, d.z).length_squared() <= 2.4 * 2.4 and absf(d.y) <= 2.1
+
+func _build_trail_beacon() -> void:
+	# Low-poly, no collision: the same marker moves when the next clue unlocks.
+	trail_beacon = Node3D.new()
+	trail_beacon.name = "BidikTrailBeacon"
+	add_child(trail_beacon)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color("#62eee0")
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.44
+	torus.outer_radius = 0.54
+	torus.rings = 16
+	torus.ring_segments = 8
+	ring.mesh = torus
+	ring.material_override = paint
+	trail_beacon.add_child(ring)
+	ring.position.y = 0.08
+	for point: Vector3 in [Vector3(0,0.13,0.10),Vector3(-0.15,0.13,-0.10),Vector3(0,0.13,-0.19),Vector3(0.15,0.13,-0.10)]:
+		var toe := MeshInstance3D.new()
+		var pad := SphereMesh.new()
+		pad.radius = 0.11 if point.z > 0 else 0.06
+		pad.height = pad.radius * 2
+		pad.radial_segments = 8
+		pad.rings = 4
+		toe.mesh = pad
+		toe.material_override = paint
+		trail_beacon.add_child(toe)
+		toe.position = point
+		toe.scale.y = 0.27
+	trail_beacon.hide()
+
+func _inspect_trail() -> bool:
+	if not _near_trail_point():
+		return false
+	var clue: String = TRAIL_CLUES[trail_stage]
+	trail_stage += 1
+	_save_progress()
+	_play_reward_sound()
+	_update_school_controls()
+	_update_mission()
+	var complete := trail_stage == TRAIL_POINTS.size()
+	var clue_dialog := AcceptDialog.new()
+	_apply_dialog_theme(clue_dialog)
+	clue_dialog.title = "Mahalle Kaşifi" if complete else "Pati izi bulundu · %d/3" % trail_stage
+	clue_dialog.dialog_text = clue + ("\n\nBıdık’ın İzleri tamamlandı. Rozetin Görevler’de." if complete else "")
+	clue_dialog.ok_button_text = "Maceraya devam et" if complete else "İzi takip et"
+	add_child(clue_dialog)
+	clue_dialog.confirmed.connect(clue_dialog.queue_free)
+	clue_dialog.canceled.connect(clue_dialog.queue_free)
+	_reset_gameplay_input()
+	clue_dialog.popup_centered(Vector2i(620,250))
+	return true
+
 func _setup_story(hud: CanvasLayer):
+	_build_trail_beacon()
 	var journal = Button.new()
 	journal.text = "Görevler"
 	journal.position = Vector2(800,24)
@@ -1625,6 +1939,13 @@ func _open_story():
 	intro.text = "Hikâye görevleri • %d/5 tamamlandı" % story_earned.size()
 	intro.add_theme_font_size_override("font_size", 26)
 	content.add_child(intro)
+	var chapter := Label.new()
+	chapter.text = ("Bıdık’ın İzleri • %d/3" % trail_stage) if trail_stage < TRAIL_POINTS.size() else "Bıdık’ın İzleri • Mahalle Kaşifi"
+	if lesson_index == 0 or family_visits == 0:
+		chapter.text += " · İlk dersten sonra açılır"
+	chapter.add_theme_font_size_override("font_size", 20)
+	chapter.add_theme_color_override("font_color", Color("#a9f3ec"))
+	content.add_child(chapter)
 	var goals := _story_goals()
 	for goal in goals:
 		var label := Label.new()
@@ -1669,30 +1990,48 @@ func _apply_world_atmosphere(index: int):
 	env.fog_density = 0.012
 	daylight.light_color = Color(0.75,0.85,1.0) if index == 3 else Color.WHITE
 
-func _update_hero_animation(amount: float, speed: float, delta: float):
-	if not is_instance_valid(hero_model):
-		return
-	gait_blend = lerpf(gait_blend,clampf(amount,0.0,1.0),1.0-exp(-delta*9.0))
-	hero_idle_phase = fposmod(hero_idle_phase + delta*2.2,TAU)
-	var desired = "idle"
-	if not hero.is_on_floor():
-		desired = "jump"
-	elif amount > 0.1:
-		desired = "run" if speed > 6.0 else "walk"
+func _bind_hero_motion(model: Node3D) -> void:
+	hero_clips.clear()
 	if is_instance_valid(hero_animation):
 		for clip in hero_animation.get_animation_list():
-			if desired in clip.to_lower():
-				if hero_animation.current_animation != clip or (not hero_animation.is_playing() and desired != "jump"):
-					hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if desired == "jump" else Animation.LOOP_LINEAR
-					hero_animation.play(clip,0.25)
-				hero_animation.speed_scale = clampf(gait_blend * speed / 4.0, 0.65, 1.8) if desired in ["walk","run"] else 1.0
-				hero_model.position.y = -0.9
-				return
-	if is_instance_valid(hero_animation):
+			var state := StringName(String(clip).get_file().to_lower())
+			if state in [&"idle", &"walk", &"run", &"jump"]:
+				hero_clips[state] = clip
+				hero_animation.get_animation(clip).loop_mode = Animation.LOOP_NONE if state == &"jump" else Animation.LOOP_LINEAR
+	# Alphan's GLB animates mesh joints through node tracks; it has no skin skeleton.
+	if hero_clips.has(&"walk") and hero_clips.has(&"run"):
+		print("ALPHAN_MOTION_TRACKS_READY ", hero_clips)
+	else:
+		_bind_gait(model)
+
+func _update_hero_animation(actual_speed: float, speed_limit: float, delta: float):
+	if not is_instance_valid(hero_model):
+		return
+	var amount := clampf(actual_speed / maxf(speed_limit, 1.0), 0.0, 1.0)
+	gait_blend = lerpf(gait_blend, amount, 1.0 - exp(-delta * 9.0))
+	measured_speed = lerpf(measured_speed, actual_speed, 1.0 - exp(-delta * 12.0))
+	hero_idle_phase = fposmod(hero_idle_phase + delta * 2.2, TAU)
+	var desired := &"idle"
+	if not hero.is_on_floor():
+		desired = &"jump"
+	elif actual_speed > (0.18 if hero_motion in [&"walk", &"run"] else 0.36):
+		desired = &"run" if speed_limit > 6.0 and measured_speed > (4.8 if hero_motion == &"run" else 5.6) else &"walk"
+	var clip: StringName = hero_clips.get(desired, &"")
+	if not clip.is_empty() and is_instance_valid(hero_animation):
+		if hero_motion != desired:
+			hero_animation.play(clip, 0.12 if desired == &"jump" else 0.20)
+			print("ALPHAN_MOTION ", desired, " speed=", snappedf(actual_speed, 0.1))
+		# The run clip already has a shorter native cycle than the walk clip.
+		hero_animation.speed_scale = clampf(measured_speed / (8.5 if desired == &"run" else 4.8), 0.30, 1.45) if desired in [&"walk", &"run"] else 1.0
+		hero_motion = desired
+		hero_model.position.y = -0.9
+		return
+	if is_instance_valid(hero_animation) and hero_animation.is_playing():
 		hero_animation.stop()
-	var bob := (sin(gait_phase*2.0)*0.035*gait_blend + sin(hero_idle_phase)*0.012*(1.0-gait_blend)) if hero.is_on_floor() else 0.0
+	hero_motion = desired
+	var bob := (sin(gait_phase * 2.0) * 0.035 * gait_blend + sin(hero_idle_phase) * 0.012 * (1.0 - gait_blend)) if hero.is_on_floor() else 0.0
 	hero_model.position.y = -0.9 + bob
-	_pose_gait(gait_blend, speed, delta)
+	_pose_gait(gait_blend, speed_limit, delta)
 
 func _bind_gait(model: Node3D):
 	for node in model.find_children("*", "Skeleton3D", true, false):
@@ -1756,7 +2095,7 @@ func _upgrade_hud(hud: CanvasLayer):
 	_style_game_controls(hud)
 	_signature_nested_controls(hud)
 	_hud_card(profile_label,Vector2(18,18),Vector2(250,44),22,Color("#fff0b0"))
-	_hud_card(status,Vector2(410,14),Vector2(460,42),20,Color.WHITE)
+	_hud_card(status,Vector2(390,14),Vector2(435,42),20,Color.WHITE)
 	_hud_card(world_info,Vector2(18,82),Vector2(250,52),18,Color("#e2efff"))
 	status.text = "Alphan ve Bıdık"
 	var xp = ProgressBar.new()
@@ -1768,15 +2107,24 @@ func _upgrade_hud(hud: CanvasLayer):
 	xp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	xp.add_theme_stylebox_override("background",_game_panel(Color("#142b40"),Color("#d9a83e")))
 	xp.add_theme_stylebox_override("fill",_game_panel(Color("#30bc65"),Color("#85ef9d")))
-	var mission_panel = mission_label.get_parent() as PanelContainer
-	mission_panel.position = Vector2(18,145)
-	mission_panel.custom_minimum_size = Vector2(250,62)
-	mission_panel.size = Vector2(250,62)
-	mission_panel.add_theme_stylebox_override("panel",_game_panel(Color("#142b40"),Color("#ffd05a")))
-	mission_label.add_theme_font_size_override("font_size",25)
+	var mission_panel := mission_label.get_parent() as Panel
+	mission_panel.position = Vector2(20,145)
+	mission_panel.custom_minimum_size = Vector2.ZERO
+	mission_panel.size = Vector2(270,64)
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mission_skin := _game_panel(Color(0.06,0.12,0.19,0.94),Color("#ba9a5c"))
+	mission_skin.content_margin_left = 12
+	mission_skin.content_margin_right = 12
+	mission_skin.content_margin_top = 6
+	mission_skin.content_margin_bottom = 6
+	mission_panel.add_theme_stylebox_override("panel",mission_skin)
+	mission_label.add_theme_font_size_override("font_size",20)
 	mission_label.add_theme_color_override("font_color",Color("#fff0c2"))
-	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_label.custom_minimum_size.x = 220
+	mission_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	mission_label.clip_text = true
+	mission_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mission_label.position = Vector2(12,6)
+	mission_label.size = Vector2(246,52)
 	var timer = Timer.new()
 	timer.wait_time = 0.1
 	timer.autostart = true
@@ -1822,9 +2170,68 @@ func _upgrade_hud(hud: CanvasLayer):
 		ring.set_corner_radius_all(75)
 		stick_base.add_theme_stylebox_override("panel",ring)
 
+# Position by the rendered control size, not the requested size: a themed text
+# or icon can make a Control larger. Keep the original 3D playfield aspect.
+var hud_controls: Dictionary = {}
+
+func _install_hud_layout(hud: CanvasLayer) -> void:
+	for child in hud.get_children():
+		if child is Button:
+			hud_controls[child.text] = child
+		elif child is Control:
+			for nested in child.get_children():
+				if nested is Button and nested.text in ["Koş","Kamera"]:
+					hud_controls[nested.text] = nested
+	get_viewport().size_changed.connect(_layout_hud_controls)
+	_layout_hud_controls.call_deferred()
+
+func _layout_hud_controls() -> void:
+	var frame := get_viewport().get_visible_rect().size
+	const EDGE := 20.0
+	const GAP := 10.0
+	var right_width := 96.0
+	for label in ["Menü","Harita","Çanta","Görevler"]:
+		var button: Button = hud_controls.get(label)
+		if button != null:
+			right_width = maxf(right_width,button.get_combined_minimum_size().x)
+	var y := EDGE
+	for label in ["Menü","Harita","Çanta","Görevler"]:
+		var button: Button = hud_controls.get(label)
+		if button != null:
+			button.size = Vector2(right_width,maxf(74.0,button.get_combined_minimum_size().y))
+			button.position = Vector2(frame.x-EDGE-right_width,y)
+			y += button.size.y+GAP
+	var side_x := frame.x-EDGE-right_width-GAP
+	for label in ["Kamera","Eve dön"]:
+		var button: Button = hud_controls.get(label)
+		if button != null:
+			button.size = Vector2(176 if label == "Eve dön" else 104,50).max(button.get_combined_minimum_size())
+			side_x -= button.size.x
+			button.position = Vector2(side_x,EDGE)
+			side_x -= GAP
+	var row := ["Güç","Araç","Bıdık","Konuş"]
+	var total := GAP*float(row.size()-1)
+	for label in row:
+		var button: Button = hud_controls[label]
+		button.size = Vector2(104,70).max(button.get_combined_minimum_size())
+		total += button.size.x
+	var x := (frame.x-total)*0.5
+	for label in row:
+		var button: Button = hud_controls[label]
+		button.position = Vector2(x,frame.y-EDGE-button.size.y)
+		x += button.size.x+GAP
+	var jump: Button = hud_controls["Zıpla"]
+	jump.size = Vector2(106,106).max(jump.get_combined_minimum_size())
+	jump.position = frame - jump.size - Vector2(EDGE,EDGE)
+	var run: Button = hud_controls["Koş"]
+	run.size = Vector2(82,82).max(run.get_combined_minimum_size())
+	run.position = Vector2(jump.position.x-GAP-18.0-run.size.x,frame.y-EDGE-12.0-run.size.y)
+	stick_base.position = Vector2(EDGE,frame.y-EDGE-stick_base.size.y)
+
 func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption: String):
 	button.position = at
 	button.text = caption
+	button.expand_icon = true
 	button.add_theme_font_size_override("font_size",26)
 	button.add_theme_constant_override("icon_max_width",40)
 	button.add_theme_constant_override("h_separation",10)
@@ -1837,11 +2244,11 @@ func _place_hud_button(button: Button, at: Vector2, dimensions: Vector2, caption
 	button.size = dimensions
 	if caption in ["Harita","Çanta","Menü","Görevler","Zıpla"]:
 		_round_adventure_button(button,base)
-	if caption in ["Harita","Çanta","Menü","Görevler","Güç","Araç","Bıdık","Konuş"]:
-		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("icon_max_width",30)
-		button.add_theme_constant_override("h_separation",4)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width",24)
+	button.add_theme_constant_override("h_separation",4)
+	button.add_theme_font_size_override("font_size",19)
 
 func _apply_premium_button(button: Button, base: Color):
 	for state in ["normal","hover","pressed","disabled"]:
@@ -1932,23 +2339,13 @@ func _style_game_controls(root: Node):
 
 func _setup_reward_sound():
 	reward_sound = AudioStreamPlayer.new()
+	reward_sound.stream = load("res://audio/reward.wav")
 	add_child(reward_sound)
-	var wav = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = 22050
-	var data = PackedByteArray()
-	var count = 11025
-	data.resize(count*2)
-	for i in range(count):
-		var t = float(i)/22050.0
-		var frequency = 523.25 if t < 0.15 else (659.25 if t < 0.3 else 783.99)
-		var envelope = minf(1.0,fmod(t,0.15)*100.0)*maxf(0.0,1.0-t*2.0)
-		data.encode_s16(i*2,int(sin(TAU*frequency*t)*envelope*14000.0))
-	wav.data = data
-	reward_sound.stream = wav
+	reward_sound.volume_db = _audio_db(effects_level)
+
 
 func _play_reward_sound():
-	if is_instance_valid(reward_sound):
+	if effects_level > 0 and is_instance_valid(reward_sound):
 		reward_sound.play()
 
 func _show_world_reward():
@@ -2093,31 +2490,12 @@ func _finish_challenge(correct: bool, explanation: String):
 
 func _setup_adventure_music():
 	adventure_music = AudioStreamPlayer.new()
-	add_child(adventure_music)
-	var wav = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = 22050
-	var melody = [261.63,329.63,392.0,440.0,392.0,329.63,293.66,329.63,349.23,440.0,523.25,440.0,392.0,349.23,329.63,293.66]
-	var bass = [130.81,110.0,87.31,98.0]
-	var count = 22050*8
-	var data = PackedByteArray()
-	data.resize(count*2)
-	for i in range(count):
-		var t = float(i)/22050.0
-		var beat = int(t*2.0)
-		var phase = fmod(t,0.5)
-		var envelope = minf(phase*40.0,1.0)*maxf(0.0,1.0-phase*2.0)
-		var note: float = melody[beat%16]
-		var root: float = bass[int(beat/4.0)%4]
-		var sample = (sin(TAU*note*phase)*0.7+sin(TAU*note*2.0*phase)*0.12)*envelope
-		sample += sin(TAU*root*t)*0.16*minf(1.0,fmod(t,2.0)*12.0)*minf(1.0,(2.0-fmod(t,2.0))*12.0)
-		data.encode_s16(i*2,int(sample*10000.0))
-	wav.data = data
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = count
+	var wav := (load("res://audio/neighborhood.ogg") as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	wav.loop = true
 	adventure_music.stream = wav
-	adventure_music.volume_db = -8.0
-	adventure_music.play()
+	add_child(adventure_music)
+	_apply_audio_settings()
+
 
 func _forest_mesh(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
 	var item = MeshInstance3D.new()
@@ -2406,17 +2784,21 @@ func _round_adventure_button(button: Button, base: Color):
 		var tint = base.lightened(0.22) if state == "hover" else base
 		if state == "pressed":
 			tint = base.darkened(0.28)
-		var art = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><defs><radialGradient id="b" cx="35%" cy="22%" r="85%"><stop stop-color="#'+tint.lightened(0.55).to_html(false)+'"/><stop offset="1" stop-color="#'+tint.darkened(0.65).to_html(false)+'"/></radialGradient><linearGradient id="gold" x2="0%" y2="100%"><stop stop-color="#fff5bd"/><stop offset=".5" stop-color="#c38a35"/><stop offset="1" stop-color="#ffe09a"/></linearGradient></defs><circle cx="64" cy="68" r="58" fill="#11182b" opacity=".8"/><circle cx="64" cy="62" r="57" fill="url(#gold)"/><circle cx="64" cy="62" r="51" fill="url(#b)" stroke="#fff4cf" stroke-width="1.5"/><path d="M23 40Q64 1 105 40" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/></svg>'
-		var img = Image.new()
-		if img.load_svg_from_string(art) == OK:
-			var skin = StyleBoxTexture.new()
-			skin.texture = ImageTexture.create_from_image(img)
-			for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
-				skin.set_content_margin(side,10.0)
-			button.add_theme_stylebox_override(state,skin)
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	button.add_theme_constant_override("icon_max_width",42)
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = tint.darkened(0.22)
+		skin.border_color = Color("#e9cb83")
+		skin.set_border_width_all(2)
+		skin.set_corner_radius_all(26)
+		skin.shadow_color = Color(0.04,0.08,0.15,0.7)
+		skin.shadow_size = 3
+		skin.shadow_offset = Vector2(0,2)
+		for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+			skin.set_content_margin(side,6.0)
+		button.add_theme_stylebox_override(state,skin)
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width",24)
 	button.add_theme_font_size_override("font_size",20)
 	button.add_theme_color_override("font_outline_color",Color("#101522"))
 	button.add_theme_constant_override("outline_size",3)
@@ -2493,6 +2875,9 @@ func _open_room_preferences():
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(620, 240))
 
+var home_action: Button
+var home_location: Label
+
 func _setup_return_navigation(hud: CanvasLayer):
 	var home := Button.new()
 	home.text = "Eve dön"
@@ -2501,7 +2886,7 @@ func _setup_return_navigation(hud: CanvasLayer):
 	home.size = Vector2(200, 70)
 	home.add_theme_font_size_override("font_size", 25)
 	_apply_premium_button(home, Color("#245b65"))
-	home.pressed.connect(_return_to_home)
+	home.pressed.connect(_toggle_home_navigation)
 	var location := Label.new()
 	hud.add_child(location)
 	location.position = Vector2(290, 75)
@@ -2510,15 +2895,33 @@ func _setup_return_navigation(hud: CanvasLayer):
 	location.add_theme_color_override("font_shadow_color", Color.BLACK)
 	location.add_theme_constant_override("shadow_offset_x", 2)
 	location.add_theme_constant_override("shadow_offset_y", 2)
-	var timer := Timer.new()
-	timer.wait_time = 0.2
-	timer.autostart = true
-	hud.add_child(timer)
-	timer.timeout.connect(func():
-		location.text = "Konum: " + destinations[world_index]
-		home.visible = world_index != 0 or hero.position.distance_to(Vector3(0, 1, -4)) > 4.0
-	)
-	home.hide()
+	home_action = home
+	home_location = location
+	_update_home_navigation()
+
+func _is_at_home() -> bool:
+	return world_index == 0 and is_instance_valid(hero) and Vector2(hero.position.x,hero.position.z + 4.0).length() < 3.0
+
+func _update_home_navigation() -> void:
+	if not is_instance_valid(home_action):
+		return
+	var inside := _is_at_home()
+	var caption := "Mahalleye çık" if inside else "Eve dön"
+	var location_text := "Konum: " + ("Ev" if inside else str(destinations[world_index]))
+	if home_action.text != caption:
+		home_action.text = caption
+	if home_location.text != location_text:
+		home_location.text = location_text
+
+func _toggle_home_navigation() -> void:
+	if _gameplay_blocked():
+		return
+	if _is_at_home():
+		_save_progress()
+		_travel_world(0)
+	else:
+		_return_to_home()
+	_update_home_navigation()
 
 func _return_to_home():
 	_save_progress()
@@ -3269,7 +3672,7 @@ func _write_safe_progress(cfg: ConfigFile) -> void:
 		push_warning("Progress verification failed")
 		return
 	var previous := ConfigFile.new()
-	if previous.load(PRIMARY) == OK:
+	if previous.load(PRIMARY) == OK and previous.has_section_key("progress","lesson"):
 		if previous.save(BACKUP) != OK:
 			push_warning("Progress backup failed")
 			return
@@ -3954,7 +4357,15 @@ func _gameplay_blocked() -> bool:
 			return true
 	return false
 
+func _set_sprint(enabled: bool) -> void:
+	sprint = enabled
+	if is_instance_valid(run_control):
+		run_control.set_pressed_no_signal(enabled)
+		run_control.text = "Yürü" if enabled else "Koş"
+
 func _reset_gameplay_input() -> void:
+	if sprint:
+		_set_sprint(false)
 	axis = Vector2.ZERO
 	finger = -1
 	camera_finger = -1
